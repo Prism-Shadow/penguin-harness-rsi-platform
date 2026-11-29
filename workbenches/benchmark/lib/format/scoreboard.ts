@@ -30,7 +30,7 @@
  * its own (a case out of shape drops its whole evaluation), and a file that is not YAML reads as no
  * evaluations, so one bad entry never hides the rest.
  */
-import { parse as parseYaml, stringify as stringifyYaml } from "../vendor/yaml/index.js";
+import { parse as parseYaml, stringify as stringifyYaml } from "../yaml.js";
 import type { BenchmarkCaseScore, BenchmarkEvaluation, BenchmarkRunScore } from "./types.js";
 
 export type { BenchmarkCaseScore, BenchmarkEvaluation, BenchmarkRunScore };

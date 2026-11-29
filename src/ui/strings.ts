@@ -290,6 +290,12 @@ export const zh = {
     deleteConfirm: (title: string): string =>
       `确定删除「${title}」吗？它的全部题目与评估记录都会被删除，无法恢复。`,
     deleted: "Benchmark 已删除",
+    seedUpdate: (version: string): string => `内置 Benchmark 有新版本 ${version}，点击更新`,
+    seedUpdateTitle: "更新内置 Benchmark",
+    seedUpdateBody: (title: string, version: string): string =>
+      `用内置的 ${version} 版替换「${title}」吗？替换后它的题目以新版为准，已有的评估记录（scoreboard）与运行结果将一并删除，且不可撤销。`,
+    seedUpdateAction: "更新",
+    seedUpdated: "Benchmark 已更新",
     backToList: "返回列表",
     notFound: "找不到这个 Benchmark",
     notFoundHint: "它可能已被删除，或者链接里的 id 不对。",
@@ -678,6 +684,13 @@ export const en: Strings = {
     deleteConfirm: (title: string): string =>
       `Delete "${title}"? All of its cases and evaluation records will be removed; this cannot be undone.`,
     deleted: "Benchmark deleted",
+    seedUpdate: (version: string): string =>
+      `Version ${version} of this built-in Benchmark is available: update`,
+    seedUpdateTitle: "Update the built-in Benchmark",
+    seedUpdateBody: (title: string, version: string): string =>
+      `Replace "${title}" with version ${version} of the built-in Benchmark? Its cases become the new version's, and its evaluation records (the scoreboard) and run results are deleted with the old copy. This cannot be undone.`,
+    seedUpdateAction: "Update",
+    seedUpdated: "Benchmark updated",
     backToList: "Back to list",
     notFound: "This Benchmark was not found",
     notFoundHint: "It may have been deleted, or the link carries an id that no longer exists.",

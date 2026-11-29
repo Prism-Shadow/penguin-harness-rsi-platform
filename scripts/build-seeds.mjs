@@ -1,24 +1,34 @@
 /**
- * build-seeds: writes `workbenches/benchmark/seeds/`, the Benchmarks the workbench writes into
- * its data folder the first time it loads, and their `catalog.json`, from the benchmark
- * repository at one pinned commit.
+ * build-seeds: writes the Benchmarks the workbench seeds its data folder with, from the benchmark
+ * repository at one pinned commit, twice over:
+ *
+ * - `workbenches/benchmark/seeds.json.gz.b64`, the one file the workbench folder carries: the
+ *   base64 of a gzip'd JSON `{ version, files: { "<id>/<path>": text } }` (packSeedsArchive),
+ *   which the handler unpacks into its data folder (workbenches/benchmark/lib/seeds.ts);
+ * - `seeds/`, the same files one by one with their `catalog.json`, for the harness's gallery and
+ *   landing page, which read them from the package and never reach an Agent.
  *
  *   node scripts/build-seeds.mjs                    # fetch the pinned commit from GitHub
  *   node scripts/build-seeds.mjs --repo <checkout>  # read it from a local clone that has it
- *   node scripts/build-seeds.mjs --check [...]      # fail when the seeds or the catalog would change
+ *   node scripts/build-seeds.mjs --check [...]      # fail when the seeds, catalog or archive would change
  *
- * The built-in Benchmarks are the `packages/*` of Prism-Shadow/penguin-harness-benchmark at
- * PINNED_COMMIT: each package's `benchmark_config.toml` as it is, and per `CASE-*` its
- * `statement/README.md`, `rubric/README.md` and `task_config.toml` (when it has one); every copy
- * gets an empty `scoreboard.yaml`. Beside them, the Example Benchmark (example-benchmark.mjs),
- * with its sample evaluations. The workbench's handler copies these folders into its data folder
- * once (workbenches/benchmark/lib/seeds.ts), so the seeds are part of this package's integrity:
- * moving the pin is a change to the package, reviewed like any other.
+ * The built-in Benchmarks are the packages of Prism-Shadow/penguin-harness-benchmark at
+ * PINNED_COMMIT that BUILTIN names — PenguinHarness Benchmark Sec A–E and every GDPEVO Essential
+ * scenario's Train and Test (the product owner, 2026-11-29) — each as its `benchmark_config.toml`
+ * as it is and, per `CASE-*`, its `statement/README.md`, `rubric/README.md` and `task_config.toml`
+ * (when it has one), plus an empty `scoreboard.yaml`. Beside them, the Example Benchmark
+ * (example-benchmark.mjs), the one seed with sample evaluations, so the workbench's charts have
+ * data from the start. The seeds are part of this package's integrity: moving the pin, BUILTIN or
+ * the Example is a change to the package, reviewed like any other, and moves SEEDS_VERSION on so
+ * that an Agent seeded at an earlier set receives the ids new to it (and only those).
+ *
+ * The archive is written the same way every time: its keys sorted, gzip with no name and a zero
+ * mtime, at level 9 (gzipText). zlib builds may still pick different matches on different CPUs, so
+ * `--check` compares what the archive holds, not its bytes; a release packs the committed file.
  *
  * `catalog.json` lists every seed by id with its title, Chinese title and `data_url` (catalogOf),
  * for the harness's gallery and landing page, which count the upstream suites by `data_url` (the
- * GDPevo packages share one; the Example has none). It is a file, so the handler's seeding, which
- * copies folders, leaves it where it is.
+ * GDPevo packages share one; the Example has none).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
@@ -27,6 +37,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { crc32, deflateRawSync, gunzipSync } from "node:zlib";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { stringify as stringifyYaml } from "yaml";
 import {
@@ -40,8 +51,19 @@ export const BENCHMARK_REPOSITORY = "https://github.com/Prism-Shadow/penguin-har
 /** The benchmark repository's commit the seeds are built from: "move task data to seven public repositories" (#38). */
 export const PINNED_COMMIT = "b44bb87feba731a9e342a9054b2d8641f48e589c";
 
+/**
+ * The seed set's version, a date version: move it on whenever the seeds change in any way, so a
+ * data folder seeded at an earlier set is seeded again (with the ids it never had).
+ */
+export const SEEDS_VERSION = "2026.11.29.1";
+
+/** The packages of the pinned commit that are built in: PenguinHarness Sec A–E and GDPEVO Essential. */
+export const BUILTIN =
+  /^penguinharness-benchmark-(?:sec-[a-e]|gdpevo-essential-.+-(?:train|test))$/;
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SEEDS_DIR = path.join(ROOT, "workbenches", "benchmark", "seeds");
+const SEEDS_DIR = path.join(ROOT, "seeds");
+const ARCHIVE_FILE = path.join(ROOT, "workbenches", "benchmark", "seeds.json.gz.b64");
 const CATALOG_FILE = "catalog.json";
 
 /** Code-unit order: the same on every machine, whatever its locale. */
@@ -84,14 +106,16 @@ async function writeExample(outDir) {
 }
 
 /**
- * Copies every Benchmark package under `packagesDir` into `outDir/<id>/`, as the module doc says.
- * A package whose `id` is not its folder's name, that is not published, or that has no case is a
- * mistake upstream, and stops the build rather than shipping half a Benchmark.
+ * Copies every Benchmark package under `packagesDir` whose folder name `include` matches into
+ * `outDir/<id>/`, as the module doc says. A package whose `id` is not its folder's name, that is
+ * not published, or that has no case is a mistake upstream, and stops the build rather than
+ * shipping half a Benchmark.
  */
-export async function stagePackages(packagesDir, outDir) {
+export async function stagePackages(packagesDir, outDir, include = BUILTIN) {
   const ids = [];
   for (const entry of (await fs.readdir(packagesDir, { withFileTypes: true })).sort(byName)) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    if (!include.test(entry.name)) continue;
     const dir = path.join(packagesDir, entry.name);
     if (!existsSync(path.join(dir, "benchmark_config.toml"))) continue;
     const manifest = await fs.readFile(path.join(dir, "benchmark_config.toml"), "utf8");
@@ -147,6 +171,52 @@ export async function catalogOf(seedsDir) {
     });
   }
   return out;
+}
+
+/**
+ * `text` gzip'd the same way on every run: a header with no name and a zero mtime (RFC 1952, OS
+ * "unknown"), deflate at level 9, then the CRC-32 and length.
+ */
+function gzipText(text) {
+  const data = Buffer.from(text, "utf8");
+  const header = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 0xff]);
+  const trailer = Buffer.alloc(8);
+  trailer.writeUInt32LE(crc32(data), 0);
+  trailer.writeUInt32LE(data.length >>> 0, 4);
+  return Buffer.concat([header, deflateRawSync(data, { level: 9 }), trailer]);
+}
+
+/** The archive's JSON: the version, then every file by its path, keys in code-unit order. */
+function archiveJson(version, files) {
+  const sorted = Object.fromEntries(
+    Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  return JSON.stringify({ version, files: sorted });
+}
+
+/**
+ * The archive's text for `files` (`"<id>/<path>"` → text) at `version`: base64 of the gzip'd JSON,
+ * in lines of 76 characters, ending with a newline.
+ */
+export function packSeedsArchive(version, files) {
+  const encoded = gzipText(archiveJson(version, files)).toString("base64");
+  return `${encoded.match(/.{1,76}/g).join("\n")}\n`;
+}
+
+/** What the archive text `text` holds, as `archiveJson` writes it. */
+function unpackedJson(text) {
+  const { version, files } = JSON.parse(gunzipSync(Buffer.from(text, "base64")).toString("utf8"));
+  return archiveJson(version, files);
+}
+
+/** Every seed file under `seedsDir`, by `<id>/<path>`: the folders' files, not the catalog. */
+async function seedFiles(seedsDir) {
+  const files = {};
+  for (const rel of await listFiles(seedsDir)) {
+    if (!rel.includes("/")) continue;
+    files[rel] = await fs.readFile(path.join(seedsDir, rel), "utf8");
+  }
+  return files;
 }
 
 /** The benchmark repository's `packages/` at the pin, extracted under `temp`. */
@@ -213,21 +283,33 @@ async function main() {
       "utf8",
     );
     const suites = new Set(catalog.flatMap((seed) => (seed.data_url ? [seed.data_url] : []))).size;
+    const archive = packSeedsArchive(SEEDS_VERSION, await seedFiles(staged));
     if (values.check) {
-      const fresh = await sameTree(staged, SEEDS_DIR);
-      console.log(
-        fresh
-          ? `workbenches/benchmark/seeds/ is the pinned commit's (${ids.length} packages, ${suites} suites)`
-          : `workbenches/benchmark/seeds/ differs from ${PINNED_COMMIT}: run node scripts/build-seeds.mjs`,
-      );
-      process.exitCode = fresh ? 0 : 1;
+      const tree = await sameTree(staged, SEEDS_DIR);
+      const onDisk = await fs.readFile(ARCHIVE_FILE, "utf8").catch(() => null);
+      let packed = false;
+      try {
+        packed = onDisk !== null && unpackedJson(onDisk) === unpackedJson(archive);
+      } catch {
+        // Not an archive at all: stale.
+      }
+      if (tree && packed) {
+        console.log(
+          `seeds/ and the workbench's seeds.json.gz.b64 are the pinned commit's (${ids.length} packages, ${suites} suites, the Example; ${SEEDS_VERSION})`,
+        );
+      } else {
+        console.error(
+          `${tree ? "" : "seeds/ "}${!tree && !packed ? "and " : ""}${packed ? "" : "workbenches/benchmark/seeds.json.gz.b64 "}differ from ${PINNED_COMMIT} at ${SEEDS_VERSION}: run node scripts/build-seeds.mjs`,
+        );
+        process.exitCode = 1;
+      }
       return;
     }
     await fs.rm(SEEDS_DIR, { recursive: true, force: true });
-    await fs.mkdir(path.dirname(SEEDS_DIR), { recursive: true });
     await fs.cp(staged, SEEDS_DIR, { recursive: true });
+    await fs.writeFile(ARCHIVE_FILE, archive, "utf8");
     console.log(
-      `workbenches/benchmark/seeds/: ${ids.length} packages from ${PINNED_COMMIT} and the Example; ${suites} upstream suites`,
+      `seeds/ and workbenches/benchmark/seeds.json.gz.b64: ${ids.length} packages from ${PINNED_COMMIT} and the Example, ${SEEDS_VERSION}; ${suites} upstream suites`,
     );
   } finally {
     await fs.rm(temp, { recursive: true, force: true });

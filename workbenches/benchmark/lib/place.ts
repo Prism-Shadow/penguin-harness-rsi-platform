@@ -1,13 +1,34 @@
 /**
  * A Benchmark written whole or not at all: staged in a temporary folder under the Benchmark
- * folder's `.seeding/` and renamed into place. The zip import and the first load's seeds
- * (seeds.ts) write through it.
+ * folder's `.seeding/` and renamed into place. The zip import and the seeds (seeds.ts) write
+ * through it. The Benchmark folder is Agent-writable, so `.seeding/` is made without following
+ * anything already there: one that is a link, or not a folder, is refused before anything is
+ * staged through it.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 
 /** Where a Benchmark is written under the Benchmark folder before it is renamed into place. */
 const STAGING_DIR = ".seeding";
+
+/** `.seeding/` is a link or not a folder: nothing is staged through it. */
+export class StagingRefusedError extends Error {
+  readonly code = "ENOTPLAIN";
+  constructor(readonly path: string) {
+    super(`Not a folder of the workbench's own, so nothing is staged through it: ${path}`);
+    this.name = "StagingRefusedError";
+  }
+}
+
+/** Makes `staging` (its parent exists) unless it is there, and refuses it unless it is a folder. */
+async function makeStaging(staging: string): Promise<void> {
+  try {
+    await fs.mkdir(staging);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  if (!(await fs.lstat(staging)).isDirectory()) throw new StagingRefusedError(staging);
+}
 
 /** Whether anything is under `p`, a symlink included wherever it points. */
 async function occupied(p: string): Promise<boolean> {
@@ -74,7 +95,7 @@ async function place(
   options: PlaceBenchmarkOptions,
 ): Promise<void> {
   const staging = path.join(dir, STAGING_DIR);
-  await fs.mkdir(staging, { recursive: true });
+  await makeStaging(staging);
   try {
     const tmp = await fs.mkdtemp(path.join(staging, `${id}-`));
     try {

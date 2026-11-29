@@ -7,9 +7,10 @@
  *
  * The workbench folder is all the handler has at runtime (the host copies it into each Agent and
  * compiles it alone), so it carries the format as source of its own. Each file is copied byte for
- * byte behind one line naming its source, with the two parser imports pointed at the vendored
- * copies beside it (lib/vendor, the same versions the lockfile pins for `./format`). The copy is
- * committed, so a checkout's handler compiles and its suites run before any build.
+ * byte behind one line naming its source, with the two parser imports pointed at the handler's
+ * loaders of the bundled parsers (lib/toml.ts and lib/yaml.ts over lib/vendor, the same versions
+ * the lockfile pins for `./format`). The copy is committed, so a checkout's handler compiles and
+ * its suites run before any build.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -20,10 +21,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = path.join(ROOT, "src", "format");
 const TARGET = path.join(ROOT, "workbenches", "benchmark", "lib", "format");
 
-/** The package imports the source makes, and the vendored module each becomes in the copy. */
+/** The package imports the source makes, and the handler's module each becomes in the copy. */
 const VENDORED = new Map([
-  ["smol-toml", "../vendor/smol-toml/index.js"],
-  ["yaml", "../vendor/yaml/index.js"],
+  ["smol-toml", "../toml.js"],
+  ["yaml", "../yaml.js"],
 ]);
 
 /** `text` of `src/format/<name>` as the copy holds it; Node's own modules stay as they are. */

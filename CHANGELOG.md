@@ -2,6 +2,27 @@
 
 Each release's section is the GitHub release's notes. Versions follow semver; the harness pins one exact version.
 
+## [0.2.1] — 2026-11-29
+
+### Self-Evolution Workbench
+
+The seeds move out of the workbench folder and into the Agent's data folder, as the product owner asked ([PRFC-0036](https://github.com/Prism-Shadow/penguin-harness-design/pull/635)). A new Project's default Agent gets 44 workbench files instead of 499.
+
+- The seeds travel as one text file in the workbench folder, `seeds.json.gz.b64`: the base64 of gzip'd JSON `{ version, files }`, 47 KB in place of 379 files. On load the handler writes them into its data folder. Every path is checked as a zip import's is, and must start with an id. `scripts/build-seeds.mjs` writes the archive with sorted keys, a fixed gzip header and level 9, beside a per-file copy in the package's `seeds/` (exported as `./seeds/*`) that the harness's gallery and landing page read.
+- The built-in Benchmarks are PenguinHarness Benchmark Sec A–E and GDPEVO Essential's six Train / Test pairs. The Example stays: it is the one seed with sample evaluations. `penguinharness-benchmark-biomedical-repeated-measures` is no longer shipped. A copy an Agent already has is left alone.
+- The `.seeded` marker records the seed set's version and every id it has written: `{ seedsVersion, ids }`. A later set writes only ids the folder never had. It never touches a Benchmark that is there, and a deleted seed stays deleted.
+- A copy whose seed has a later manifest version shows an update icon in the list. Applying it replaces the copy through the overwrite import: the cases become the seed's, the evaluation records are dropped (the confirm says so), the origin becomes `builtin`, and `benchmark_busy` still refuses a copy that is being evaluated. The route is `POST …/benchmarks/:benchmarkId/seed`.
+- The markers written before this release read as seeded at the 0.2.0 set, until 1.0: `{ seededAt, placed, kept }` (0.2.0's first load) and `{ migratedAt }` (the harness's upgrade migration). Such an Agent gets none of those seeds again. The marker is rewritten in the new form when the seeds are next written. Users do nothing. Whoever prepares 1.0 removes `lib/legacy-seeds.ts`.
+- smol-toml 1.9.1 and yaml 2.9.1 ship as one bundled `.js` each in `lib/vendor/`, 235 KB in place of 88 TypeScript files. The handler loads them at run time from its folder (`lib/toml.ts`, `lib/yaml.ts`, which type them), so the host no longer type-checks or emits them. `scripts/build-vendor.mjs` writes the bundles, and `typecheck` checks them. The workbench folder holds no `*.d.ts`, since a desktop build packs built-in plugins without one.
+- The handler reads and writes nothing through a link in its data folder. A linked `.seeding/` is refused before anything is staged. A manifest that is a link lists the Benchmark as unreadable (`benchmark_manifest_invalid`) and does not export. A scoreboard that is a link counts as no evaluations. A linked `.seeded` is not read, and is replaced, not written through.
+- The workbench is at `2026.11.29.1`. The Skills and the toolkits are unchanged.
+
+- 种子移出工作台目录：工作台目录只带一个文本归档 `seeds.json.gz.b64`（47 KB，取代 379 个文件），加载时解进 agent 级数据目录，每个路径按 zip 导入的规则检查；包根的 `seeds/` 供 harness 的组件画廊与官网读取。新建 Project 的默认 Agent 由此只装入 44 个工作台文件（原为 499 个）。
+- 内置 Benchmark 只有 PenguinHarness Benchmark Sec A–E 与 GDPEVO Essential 的六组 Train / Test，另带示例；不再附带 `penguinharness-benchmark-biomedical-repeated-measures`，已写入的副本不动。
+- `.seeded` 标记记下种子集合的版本与写过的全部 id：新版本只补写从未写过的 id，不改动已有的 Benchmark，删掉的不再回来。种子有更高版本时，列表中出现更新图标，确认后经覆盖导入替换，评估记录随之清空，评测进行中仍以 `benchmark_busy` 拒绝。
+- 旧标记 `{ seededAt, placed, kept }` 与 `{ migratedAt }` 按「已写入 0.2.0 的种子」读，兼容到 1.0，用户无需操作。
+- TOML 与 YAML 解析器改为运行时加载的打包 `.js`（235 KB，取代 88 个 TypeScript 文件），宿主不再编译它们；工作台目录不含 `*.d.ts`。处理器不经由数据目录里的链接读写。
+
 ## [0.2.0] — 2026-11-26
 
 ### Self-Evolution Workbench

@@ -1,15 +1,14 @@
 # Vendored libraries
 
-The workbench folder is all the handler has at runtime: the host copies it into each Agent's `agent_state/workbenches/benchmark/` and compiles `index.ts` with TypeScript alone, and `npm pack` drops nested `node_modules`. So the two parsers the format needs travel here as TypeScript source, at the versions this repository's lockfile pins for `./format`:
+The workbench folder is all the handler has at runtime: the host copies it into each Agent's `agent_state/workbenches/benchmark/`, compiles its TypeScript and nothing else (no `allowJs`), and `npm pack` drops nested `node_modules`. So the two parsers the format needs travel here, one bundled ES module each, at the versions this repository's lockfile pins for `./format`:
 
-| Folder | Package | Version | Commit | Licence |
-| --- | --- | --- | --- | --- |
-| `smol-toml/` | [smol-toml](https://github.com/squirrelchat/smol-toml) | 1.9.1 | `69aa050fef018b71799519bb2cbb54f158a0c5f9` | BSD-3-Clause (`smol-toml/LICENSE`) |
-| `yaml/` | [yaml](https://github.com/eemeli/yaml) | 2.9.1 | `1440ecd3d1bff41e4ac399f8f6839e810328bd16` | ISC (`yaml/LICENSE`) |
+| File | Package | Licence |
+| --- | --- | --- |
+| `smol-toml.js` | [smol-toml](https://github.com/squirrelchat/smol-toml) | BSD-3-Clause |
+| `yaml.js` | [yaml](https://github.com/eemeli/yaml) | ISC |
 
-Each folder is the package's `src/` at that commit (`yaml` without `cli.ts` and `test-events.ts`, which the library does not import), changed in two ways only:
+`scripts/build-vendor.mjs` writes each bundle with esbuild from the installed npm package: only the functions the format calls, with the package's version and licence text as the first comment.
 
-- Every relative import names the emitted `.js` file (`'./parse.ts'` becomes `'./parse.js'`): the host compiles under `module: NodeNext` without `allowImportingTsExtensions`, and emits specifiers as written.
-- Every file starts with `// @ts-nocheck` and a line naming its origin. The authors type-check their sources under their own options; the host's options differ (smol-toml names `Temporal`, which the host's library does not declare, on a path this workbench never takes), and a later TypeScript in the host must not refuse a load over a library's internals.
+The handler never imports a bundle statically. `lib/toml.ts` and `lib/yaml.ts` load it with `import()` from the workbench's source folder (`lib/source-folder.ts`) and type what it exports by hand, just the functions the format calls, so the host neither type-checks nor emits the libraries on a load, and a later TypeScript in the host cannot refuse a load over a library's internals. The types are in those `.ts` files, not in a `.d.ts` here: the desktop app packs its built-in plugins without any `*.d.ts`, and a workbench whose types went missing would not compile there.
 
-To move a version: check out the tag, copy `src/` again, apply the two changes, and pin the same version of the npm package in `package.json` so `./format` parses as the handler does.
+To move a version: pin the new version of the npm package in `package.json`, run `node scripts/build-vendor.mjs`, and check the types in `lib/toml.ts` and `lib/yaml.ts` still describe what the format calls. `pnpm typecheck` runs `build-vendor --check`, which fails when a bundle is not what the pinned package builds.

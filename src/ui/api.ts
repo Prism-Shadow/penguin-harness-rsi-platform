@@ -122,6 +122,9 @@ export function benchmarksApi(base: string, legacy = false) {
     remove: (benchmarkId: string) => call<void>("DELETE", one(benchmarkId)),
     importArchive: (body: BenchmarkArchiveImportRequest) =>
       call<BenchmarkArchiveImportResponse>("POST", `${base}/archive`, body),
+    /** Replaces the copy with the later revision of its seed the list offers (`seedUpdate`). */
+    applySeed: (benchmarkId: string) =>
+      call<BenchmarkArchiveImportResponse>("POST", `${one(benchmarkId)}/seed`, {}),
     /** The package download: a URL the browser follows. */
     archiveUrl: (benchmarkId: string) => `${one(benchmarkId)}/archive`,
     cases: (benchmarkId: string) =>

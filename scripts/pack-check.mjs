@@ -16,8 +16,11 @@
  *    read it: `ifaces.json` carries data-only modules (nothing required, provided or bound) whose
  *    contributions are the card (category `rsi`, no `preinstall`, so preinstalled), the Skills
  *    (each with its SKILL.md) and the workbench, whose folder holds its manifest — one `Workbench`
- *    module whose tab renders as an iframe of a page that is built — its `index.ts`, its icon and
- *    its seeds with their catalog. The built page carries no Mermaid chunk, and its size is printed.
+ *    module whose tab renders as an iframe of a page that is built — its `index.ts`, its icon, its
+ *    seeds archive and the bundled parsers it loads; no `seeds/` folder (the package's own
+ *    `seeds/`, with its catalog, is for the harness's gallery and landing page, and never reaches
+ *    an Agent) and no `*.d.ts`, which a desktop build leaves out. The built page carries no Mermaid
+ *    chunk, and the folder's size is printed.
  *    Every file of the workbench and of each Skill installs as text (`requireText`: strict UTF-8,
  *    the harness library reader's rule), the toolkits' Skills included.
  * 4. `npm pack` twice gives the same bytes, for the package and every toolkit: the sha512 the
@@ -75,6 +78,7 @@ for (const [key, dir] of CODE_EXPORTS) {
 for (const file of [
   "ifaces.json",
   "workbenches",
+  "seeds",
   ...CODE_EXPORTS.map(([, dir]) => `dist/${dir}`),
 ]) {
   if (!pkg.files.includes(file)) fail(`package.json files does not ship ${file}`);
@@ -150,11 +154,27 @@ for (const rel of [
   "index.ts",
   manifest.penguin.icon,
   manifest.penguin.appCenter?.icon,
-  "seeds/catalog.json",
+  "seeds.json.gz.b64",
+  "lib/vendor/smol-toml.js",
+  "lib/vendor/yaml.js",
 ]) {
   if (typeof rel !== "string" || !(await exists(path.join(folder, rel)))) {
     fail(`the workbench folder has no ${rel}`);
   }
+}
+if (await exists(path.join(folder, "seeds"))) {
+  fail("the workbench folder carries seeds/: the seeds travel as its seeds.json.gz.b64");
+}
+// The desktop app packs a built-in plugin without its `*.d.ts` (electron-builder's own exclusion),
+// so a declaration file the handler compiled against would be missing there.
+const declarations = (await fs.readdir(folder, { recursive: true })).filter((rel) =>
+  String(rel).endsWith(".d.ts"),
+);
+if (declarations.length > 0) {
+  fail(`the workbench folder holds ${declarations.join(", ")}, which a desktop build leaves out`);
+}
+if (!(await exists(path.join(ROOT, "seeds", "catalog.json")))) {
+  fail("the package has no seeds/catalog.json for the harness's gallery and landing page");
 }
 const ui = path.join(folder, "ui");
 let uiBytes = 0;
@@ -206,9 +226,17 @@ async function requireText(dir, what) {
 
 await requireText(folder, `the workbench ${workbenches[0].path}`);
 for (const skill of skills) await requireText(path.join(ROOT, skill.path), `skill ${skill.name}`);
+let folderFiles = 0;
+let folderBytes = 0;
+for (const entry of await fs.readdir(folder, { recursive: true, withFileTypes: true })) {
+  if (!entry.isFile()) continue;
+  folderFiles += 1;
+  folderBytes += (await fs.stat(path.join(entry.parentPath, entry.name))).size;
+}
 console.log(
   `probe: ${manifests.length} data-only module(s), ${contributions.length} contributions; ` +
-    `workbench ${manifest.name} ${manifest.penguin.version}; ui/ ${uiFiles} files, ${uiBytes} bytes`,
+    `workbench ${manifest.name} ${manifest.penguin.version}: ${folderFiles} files, ${folderBytes} bytes ` +
+    `(ui/ ${uiFiles} files, ${uiBytes} bytes)`,
 );
 
 // 4. Two packs, one set of bytes.
@@ -230,7 +258,8 @@ for (const cwd of [ROOT, ...toolkits]) {
       `${workbenches[0].path}/package.json`,
       `${workbenches[0].path}/index.ts`,
       `${workbenches[0].path}/ui/index.html`,
-      `${workbenches[0].path}/seeds/catalog.json`,
+      `${workbenches[0].path}/seeds.json.gz.b64`,
+      "seeds/catalog.json",
     );
   } else {
     const { modules } = JSON.parse(await fs.readFile(path.join(cwd, "ifaces.json"), "utf8"));

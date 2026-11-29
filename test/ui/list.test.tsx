@@ -17,6 +17,10 @@
  * - Given create and import tasks, the newest few are listed under the cards, one whose
  *   conversation the viewer cannot read left out.
  * - When the viewer deletes a Benchmark and confirms, it is deleted and the list is read again.
+ * - Given a Benchmark whose seed the workbench ships in a later version, its card offers the
+ *   update, naming the version; the confirm says the evaluation records go, and confirming sends
+ *   the update and reads the list again. A refusal (an evaluation still running) is said in the
+ *   confirm, which stays open. A Benchmark without a later seed offers none.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { zh } from "../../src/ui/strings";
@@ -134,6 +138,48 @@ describe("the list of Benchmarks", () => {
 
     await waitFor(() => server.seen("GET", BENCHMARKS).length > reads, "the list read again");
     expect(server.seen("DELETE", `${BENCHMARKS}/sec-a`)).toHaveLength(1);
+  });
+
+  it("offers a built-in Benchmark's later seed and updates it once the viewer confirms", async () => {
+    const server = serveProject(new FakeServer(), {
+      benchmarks: [
+        benchmark({ version: "0.1.2", seedUpdate: { version: "0.1.3" } }),
+        benchmark({ id: "sec-b", title: "Sec B", version: "0.1.3" }),
+      ],
+    }).install();
+    server.on("POST", `${BENCHMARKS}/sec-a/seed`, () =>
+      json({ benchmark: benchmark({ version: "0.1.3" }) }, 201),
+    );
+    await mountApp();
+    await waitFor(() => shows("Sec A"), "the list");
+    const offer = zh.benchmark.seedUpdate("0.1.3");
+    expect(cardHasButton("Sec B", offer)).toBe(false);
+    const reads = server.seen("GET", BENCHMARKS).length;
+
+    await click(cardButton("Sec A", offer));
+    expect(shows(zh.benchmark.seedUpdateBody("Sec A", "0.1.3"))).toBe(true);
+    await click(button(zh.benchmark.seedUpdateAction));
+
+    await waitFor(() => server.seen("GET", BENCHMARKS).length > reads, "the list read again");
+    expect(server.seen("POST", `${BENCHMARKS}/sec-a/seed`)).toHaveLength(1);
+  });
+
+  it("says why an update was refused, and keeps the confirm open", async () => {
+    const server = serveProject(new FakeServer(), {
+      benchmarks: [benchmark({ version: "0.1.2", seedUpdate: { version: "0.1.3" } })],
+    }).install();
+    server.on("POST", `${BENCHMARKS}/sec-a/seed`, () =>
+      apiError(409, "benchmark_busy", "Benchmark sec-a is being evaluated."),
+    );
+    await mountApp();
+    await waitFor(() => shows("Sec A"), "the list");
+
+    await click(cardButton("Sec A", zh.benchmark.seedUpdate("0.1.3")));
+    await click(button(zh.benchmark.seedUpdateAction));
+
+    await waitFor(() => shows(zh.errors.byCode.benchmark_busy!), "the refusal");
+    expect(server.seen("POST", `${BENCHMARKS}/sec-a/seed`)).toHaveLength(1);
+    expect(shows(zh.benchmark.seedUpdateBody("Sec A", "0.1.3"))).toBe(true);
   });
 });
 

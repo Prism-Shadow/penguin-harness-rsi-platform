@@ -19,9 +19,11 @@ import type {
   WorkbenchRequest,
   WorkbenchResponse,
 } from "@prismshadow/penguin-server/plugin";
-import { SEEDED_MARKER } from "../../workbenches/benchmark/lib/seeds.js";
+import { SEEDED_MARKER } from "../../workbenches/benchmark/lib/seed-marker.js";
 import { createWorkbench } from "../../workbenches/benchmark/lib/workbench.js";
 import workbenchPackage from "../../workbenches/benchmark/index.js";
+// @ts-expect-error: a plain ES module script, no declarations
+import { packSeedsArchive } from "../../scripts/build-seeds.mjs";
 import { entriesOf } from "./files.js";
 
 /** A temp folder outside any checkout, removed by `dispose`. */
@@ -110,9 +112,22 @@ export function requestOf(method: string, url: string, ask: Ask = {}): Workbench
   };
 }
 
+/**
+ * Writes a seeds archive at `file` as scripts/build-seeds.mjs writes the workbench's own: `files`
+ * by `<id>/<path>`, at the seed set `version`.
+ */
+export async function writeSeedsArchive(
+  file: string,
+  version: string,
+  files: Record<string, string>,
+): Promise<void> {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, (packSeedsArchive as (v: string, f: object) => string)(version, files));
+}
+
 export interface WorkbenchOptions {
-  /** The seeds the first load copies; an empty folder unless given. */
-  seedsDir?: string;
+  /** The seeds archive the first load unpacks; none (nothing to seed) unless given. */
+  seedsArchive?: string;
   /** The state document the host holds before the load. */
   state?: unknown;
   /** Load through the package's default export, with the seeds it ships, as the host does. */
@@ -123,15 +138,11 @@ export interface WorkbenchOptions {
 export async function createTestWorkbench(options: WorkbenchOptions = {}): Promise<TestWorkbench> {
   const root = await tempRoot();
   const host = await fakeHost(root, options.state ?? null);
-  let seedsDir = options.seedsDir;
-  if (seedsDir === undefined && options.asShipped !== true) {
-    seedsDir = path.join(root, "no-seeds");
-    await fs.mkdir(seedsDir);
-  }
+  const seedsArchive = options.seedsArchive ?? path.join(root, "no-seeds.json.gz.b64");
   const main =
     options.asShipped === true
       ? workbenchPackage.modules.Workbench.create({ use: { host }, effect: () => {} }).api.main
-      : createWorkbench(host, { seedsDir: seedsDir! });
+      : createWorkbench(host, { seedsArchive });
   const request = (method: string, url: string, ask?: Ask) =>
     main.handle(requestOf(method, url, ask));
   return {
@@ -157,8 +168,8 @@ export const textOf = (res: WorkbenchResponse): string =>
   Buffer.from(res.bytes ?? new Uint8Array()).toString("utf8");
 
 /**
- * The names in a workbench's data folder, sorted, but for the marker its first load leaves
- * (lib/seeds.ts): the Benchmarks, and anything a write left beside them.
+ * The names in a workbench's data folder, sorted, but for the marker seeding leaves
+ * (lib/seed-marker.ts): the Benchmarks, and anything a write left beside them.
  */
 export async function dataEntries(dataDir: string): Promise<string[]> {
   return (await entriesOf(dataDir)).filter((name) => name !== SEEDED_MARKER);

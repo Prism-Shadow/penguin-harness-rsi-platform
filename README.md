@@ -30,16 +30,17 @@ Beside it the package exports, all as subpaths (there is no `.` export and no `m
 | `./api` | the handler's HTTP contract, from `workbenches/benchmark/lib/api.ts`: its types, `CASES_PER_PAGE` and `casePage`; imports nothing, so a browser can bundle it |
 | `./prompts` | `buildRequest` and `TaskSpec`, from `workbenches/benchmark/lib/prompts.ts`: the request each task sends; imports nothing |
 | `./workbenches/*`, `./icon.svg` | the published files |
+| `./seeds/*` | the seeds one file at a time with `catalog.json`, for the harness's gallery and landing page; no Agent reads them |
 
 The workbench folder is all the workbench has at runtime, so everything it needs is inside it:
 
 | Path | What it is |
 | --- | --- |
 | `package.json` | the manifest: one `Workbench` module that requires the host's `WorkbenchHost`, provides `WorkbenchMain` and contributes one tab, an iframe of `ui/index.html` |
-| `index.ts` | the handler, compiled by the host: the Benchmark routes under the workbench's API mount, kept in its agent-level data folder (`<agentDir>/app/data/benchmark/`), the prompt each task sends, the tasks the page started (in the workbench's state), and the seeds written on the first load |
-| `lib/` | the handler's modules: `format/` (a copy of `./format`, written by `scripts/copy-format.mjs`), `vendor/` (smol-toml and yaml as TypeScript source, with their licences) and a zip container over `node:zlib` |
+| `index.ts` | the handler, compiled by the host: the Benchmark routes under the workbench's API mount, kept in its agent-level data folder (`<agentDir>/app/data/benchmark/`), the prompt each task sends, the tasks the page started (in the workbench's state), and the seeds written from the archive |
+| `lib/` | the handler's modules: `format/` (a copy of `./format`, written by `scripts/copy-format.mjs`), `vendor/` (smol-toml and yaml as one bundled `.js` each, with their licences, loaded at run time by `toml.ts` and `yaml.ts`; written by `scripts/build-vendor.mjs`) and a zip container over `node:zlib` |
+| `seeds.json.gz.b64` | the Example and the built-in Benchmarks as one text archive: base64 of gzip'd JSON `{ version, files }`. On load the handler writes every seed id the data folder's `.seeded` marker has never listed, and the list offers a seed's later revision over the copy, never writing it unasked |
 | `ui/` | the page, built by Vite (React and `@prismshadow/penguin-ui` bundled, no Mermaid, text files only: fonts and pictures inline): it reads its Project, Agent and server from its own address, and calls the handler and the Web App's own routes as the person who opened it |
-| `seeds/` | the seeded Benchmarks and `catalog.json`, which lists them for the harness's gallery and landing page |
 
 An admin's page also reads each machine's copy of the same Agent's workbench through the host's machine proxy and merges them by id; a machine that has not upgraded is read at its older `/api/projects/:projectId/benchmarks` route (compatibility kept until 1.0).
 
@@ -49,7 +50,7 @@ Node 24 and pnpm 11.
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm typecheck        # the format copy is current, tsc (package, handler, page), the handler under the host's options, the toolkits
+pnpm typecheck        # the format copy and the parser bundles are current, tsc (package, handler, page), the handler under the host's options, the toolkits
 pnpm test             # vitest: the format, the handler (over a fake host), the page (happy-dom), Skills, scripts
 pnpm build            # tsup (./format, ./api, ./prompts) → vite (workbenches/benchmark/ui/) → lib/format → ifaces.json → toolkits
 pnpm format:check
@@ -60,7 +61,7 @@ pnpm pack:check       # after build: the static probe, and npm pack twice with e
 
 ### Seeds
 
-`node scripts/build-seeds.mjs` rebuilds `workbenches/benchmark/seeds/` and its `catalog.json` from the benchmark repository at `PINNED_COMMIT` (or `--repo <checkout>` for a local clone that has the commit). `--check` fails when either would change; CI runs it. Moving the pin is a change to the package's content.
+`node scripts/build-seeds.mjs` rebuilds `seeds/` with its `catalog.json` and the workbench's `seeds.json.gz.b64` from the benchmark repository at `PINNED_COMMIT` (or `--repo <checkout>` for a local clone that has the commit). The built-in set is PenguinHarness Benchmark Sec A–E and GDPEVO Essential's Train and Test packages (`BUILTIN`), beside the Example. `--check` fails when any of them would change; CI runs it. Moving the pin, the set or the Example is a change to the package's content, and moves `SEEDS_VERSION` on.
 
 ## Release
 
