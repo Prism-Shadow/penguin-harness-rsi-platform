@@ -33,7 +33,7 @@ A Benchmark is a folder named by its id (letters, digits, `_` and `-`) in the da
 | `[author]` | `name`, `email?`, `homepage?` | optional | as read |
 | `[origin]` | `kind`, `url?`, `ref?`, `path?`, `imported_at?` | where this copy came from; optional | as read |
 
-`[origin].kind` is `builtin` (seeded when the workbench first loaded), `manual` (the create form), `agent` (benchmark-design wrote it), `git` (an Agent imported a repository folder; `url`, `ref` — a 40-character commit — and `path`) or `zip` (an uploaded package). A manifest that is not TOML, or whose newer keys are out of shape, cannot be read (`benchmark_manifest_invalid`): the Benchmark lists as `failed` with the reason. Keys the format does not know are ignored, and reading never rewrites a file.
+`[origin].kind` is `builtin` (one of the workbench's seeds: the Example as it ships, or a seed's later revision applied over its copy), `manual` (the create form), `agent` (benchmark-design wrote it), `git` (an Agent imported a repository folder; `url`, `ref` — a 40-character commit — and `path`) or `zip` (an uploaded package). A manifest that is not TOML, or whose newer keys are out of shape, cannot be read (`benchmark_manifest_invalid`): the Benchmark lists as `failed` with the reason. Keys the format does not know are ignored, and reading never rewrites a file.
 
 ## `scoreboard.yaml`
 

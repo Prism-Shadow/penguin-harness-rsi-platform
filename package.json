@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/rsi-workbench",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "The Self-Evolution Workbench for PenguinHarness: a workbench of the default Agent to create, import, evaluate and optimize Agents against its Benchmarks, with the benchmark-design and agent-evaluation Skills and the Benchmark format as ./format.",
   "keywords": [
@@ -42,6 +42,7 @@
       "import": "./dist/prompts/index.js"
     },
     "./workbenches/*": "./workbenches/*",
+    "./seeds/*": "./seeds/*",
     "./icon.svg": "./icon.svg",
     "./package.json": "./package.json"
   },
@@ -50,6 +51,7 @@
     "dist/api",
     "dist/prompts",
     "workbenches",
+    "seeds",
     "skills",
     "ifaces.json",
     "icon.svg",
@@ -63,7 +65,8 @@
   "scripts": {
     "build": "tsup && vite build && node scripts/copy-format.mjs && penguin-gen-ifaces --project tsconfig.json --sources src --out ifaces.json && pnpm --filter \"./plugins/*\" --workspace-concurrency=2 run build",
     "build-seeds": "node scripts/build-seeds.mjs",
-    "typecheck": "node scripts/copy-format.mjs --check && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.ui.json && node scripts/check-workbench.mjs && pnpm --filter \"./plugins/*\" --workspace-concurrency=2 exec tsc --noEmit",
+    "build-vendor": "node scripts/build-vendor.mjs",
+    "typecheck": "node scripts/copy-format.mjs --check && node scripts/build-vendor.mjs --check && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.ui.json && node scripts/check-workbench.mjs && pnpm --filter \"./plugins/*\" --workspace-concurrency=2 exec tsc --noEmit",
     "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -77,6 +80,7 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.5.0",
+    "esbuild": "0.28.2",
     "fflate": "^0.8.2",
     "happy-dom": "^20.0.0",
     "prettier": "^3.9.4",

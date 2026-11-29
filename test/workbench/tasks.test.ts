@@ -113,7 +113,9 @@ describe("the tasks the page started", () => {
       await post(record({ sessionId: "s1" }));
       await post(record({ sessionId: "s2" }));
 
-      const reloaded = createWorkbench(wb.host, { seedsDir: path.join(wb.root, "no-seeds") });
+      const reloaded = createWorkbench(wb.host, {
+        seedsArchive: path.join(wb.root, "no-seeds.json.gz.b64"),
+      });
       const res = await reloaded.handle(requestOf("GET", "/tasks"));
 
       expect((res.body as TasksResponse).tasks.map((t) => t.sessionId)).toEqual(["s2", "s1"]);

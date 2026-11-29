@@ -7,8 +7,11 @@
  *
  * For an admin the page merges every machine's copies as they land; a machine that did not answer
  * is named in one quiet line above the list. Every member may create a Benchmark with AI or by
- * hand, import one and delete one (this server's copy). The create and import tasks started here
- * belong to no Benchmark, so the newest few are listed under the cards.
+ * hand, import one and delete one (this server's copy), and update a copy of a built-in Benchmark
+ * whose seed is now a later version: after a confirm that says the evaluation records go with the
+ * old copy, the seed's package replaces it through the overwrite import, which refuses a copy
+ * still being evaluated. The create and import tasks started here belong to no Benchmark, so the
+ * newest few are listed under the cards.
  */
 import { useState } from "react";
 import {
@@ -173,6 +176,9 @@ export function ListPage({
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [updating, setUpdating] = useState<string | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const tasks = useTasks(undefined, onChanged);
   const projectTasks = tasks?.filter((t) => t.benchmarkId === undefined) ?? null;
 
@@ -181,6 +187,7 @@ export function ListPage({
     id === null ? null : (benchmarks?.find((b) => b.id === id) ?? null);
   const usingBenchmark = benchmarkOf(using);
   const deletingBenchmark = benchmarkOf(deleting);
+  const updatingBenchmark = benchmarkOf(updating);
   const open = (benchmarkId: string) => wb.go({ benchmarkId, agentId: filterAgentId });
 
   const confirmDelete = async () => {
@@ -196,6 +203,22 @@ export function ListPage({
       setDeleteError(errorText(e, s));
     } finally {
       setDeleteBusy(false);
+    }
+  };
+
+  const confirmUpdate = async () => {
+    if (updating === null) return;
+    setUpdateBusy(true);
+    setUpdateError(null);
+    try {
+      await wb.api.benchmarks.applySeed(updating);
+      toastSuccess(s.benchmark.seedUpdated);
+      setUpdating(null);
+      onChanged();
+    } catch (e) {
+      setUpdateError(errorText(e, s));
+    } finally {
+      setUpdateBusy(false);
     }
   };
 
@@ -236,6 +259,10 @@ export function ListPage({
             onDelete={() => {
               setDeleteError(null);
               setDeleting(b.id);
+            }}
+            onUpdate={() => {
+              setUpdateError(null);
+              setUpdating(b.id);
             }}
           />
         ))}
@@ -354,6 +381,26 @@ export function ListPage({
           )}
         </p>
         {deleteError !== null && <FailureLine text={deleteError} className="mt-2" />}
+      </ConfirmModal>
+      <ConfirmModal
+        open={updating !== null}
+        title={s.benchmark.seedUpdateTitle}
+        onClose={() => setUpdating(null)}
+        onConfirm={() => void confirmUpdate()}
+        confirmLabel={s.benchmark.seedUpdateAction}
+        cancelLabel={s.common.cancel}
+        tone="danger"
+        busy={updateBusy}
+      >
+        <p className="text-sm text-fg">
+          {s.benchmark.seedUpdateBody(
+            updatingBenchmark !== null
+              ? benchmarkTitle(updatingBenchmark, wb.locale)
+              : (updating ?? ""),
+            updatingBenchmark?.seedUpdate?.version ?? "",
+          )}
+        </p>
+        {updateError !== null && <FailureLine text={updateError} className="mt-2" />}
       </ConfirmModal>
     </>
   );

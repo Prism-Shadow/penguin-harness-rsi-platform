@@ -28,8 +28,9 @@ import {
   type BenchmarkManifest,
 } from "./format/manifest.js";
 import { isValidId } from "./format/ids.js";
+import { NotPlainFileError, readPlainFile } from "./format/plain-file.js";
 import { WorkbenchError } from "./errors.js";
-import { parse as parseToml } from "./vendor/smol-toml/index.js";
+import { parse as parseToml } from "./toml.js";
 import { writeZip } from "./zip.js";
 import {
   MAX_ARCHIVE_BYTES,
@@ -198,9 +199,12 @@ export function readBenchmarkArchive(archive: Uint8Array): BenchmarkPackage {
 /**
  * The package of the Benchmark in `benchDir` as a zip under one top-level `<id>/` directory: its
  * `benchmark_config.toml` as the file reads (origin included, so the receiver can tell where it
- * came from) and every `CASE-*` tree, minus dot-entries, symlinks and other special files. Over
- * the import's caps it is a 413, since the zip could not be imported anywhere; a manifest gone
- * since `manifest` was read is a 404, since the Benchmark went with it.
+ * came from) and every `CASE-*` tree, minus dot-entries, symlinks and other special files. Every
+ * file is read as a plain file (format/plain-file.ts): a case file swapped for a link since the
+ * walk listed it is left out like any other link, and a manifest that is one is not this
+ * Benchmark's to pack (409, as for a manifest that cannot be read). Over the import's caps it is
+ * a 413, since the zip could not be imported anywhere; a manifest gone since `manifest` was read
+ * is a 404, since the Benchmark went with it.
  */
 export async function packBenchmark(
   benchDir: string,
@@ -223,15 +227,27 @@ export async function packBenchmark(
       if (entry.name.startsWith(".")) continue;
       const child = path.join(abs, entry.name);
       if (entry.isDirectory()) await walk(child, `${rel}/${entry.name}`);
-      else if (entry.isFile())
-        add(`${rel}/${entry.name}`, new Uint8Array(await fs.readFile(child)));
+      else if (entry.isFile()) {
+        const data = await readPlainFile(child).catch((error: unknown) => {
+          if (error instanceof NotPlainFileError) return null;
+          throw error;
+        });
+        if (data !== null) add(`${rel}/${entry.name}`, new Uint8Array(data));
+      }
     }
   };
 
   let manifestBytes: Uint8Array;
   try {
-    manifestBytes = new Uint8Array(await fs.readFile(path.join(benchDir, BENCHMARK_MANIFEST)));
+    manifestBytes = new Uint8Array(await readPlainFile(path.join(benchDir, BENCHMARK_MANIFEST)));
   } catch (error) {
+    if (error instanceof NotPlainFileError) {
+      throw new WorkbenchError(
+        409,
+        "benchmark_manifest_invalid",
+        `The Benchmark's manifest is a link, or not a plain file, so it has no package to export.`,
+      );
+    }
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     throw new WorkbenchError(404, "not_found", `Benchmark does not exist: ${manifest.id}`);
   }

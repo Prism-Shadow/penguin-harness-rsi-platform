@@ -5,7 +5,9 @@
  * page — and a click anywhere else on the body does too. A card that is not published is masked
  * under a notice — still being built for a draft, creation failed for a Benchmark whose
  * calibration never finished, or a manifest that cannot be read, with the reason behind an icon —
- * with only Delete left live (on this server's copy), which is how either is cleaned up.
+ * with only Delete left live (on this server's copy), which is how either is cleaned up. A copy of
+ * a built-in Benchmark whose seed the workbench now ships in a later version offers the update
+ * beside Delete, as an icon naming the version.
  */
 import type { MouseEvent } from "react";
 import {
@@ -51,6 +53,7 @@ export function BenchmarkCard({
   onOpen,
   onUse,
   onDelete,
+  onUpdate,
 }: {
   benchmark: MergedBenchmark;
   /** Only this server's copy can be deleted from here. */
@@ -58,6 +61,8 @@ export function BenchmarkCard({
   onOpen: () => void;
   onUse: () => void;
   onDelete: () => void;
+  /** Replaces this server's copy with its seed's later version (`seedUpdate`). */
+  onUpdate: () => void;
 }) {
   const s = useStrings();
   const wb = useWorkbench();
@@ -174,6 +179,17 @@ export function BenchmarkCard({
         <Button size="sm" variant="ghost" onClick={onOpen} disabled={masked}>
           {s.benchmark.view}
         </Button>
+        {canDelete && !masked && benchmark.seedUpdate !== undefined && (
+          <Button
+            size="icon"
+            variant="ghost"
+            title={s.benchmark.seedUpdate(benchmark.seedUpdate.version)}
+            aria-label={s.benchmark.seedUpdate(benchmark.seedUpdate.version)}
+            onClick={onUpdate}
+          >
+            <GlyphIcon d={ICONS.refresh} size={ICON_SIZE.iconButton} />
+          </Button>
+        )}
         {canDelete && (
           <Button
             size="icon"

@@ -67,6 +67,12 @@ export interface BenchmarkSummary {
   evaluations: BenchmarkEvaluation[];
   /** The distinct non-null `agentId`s of `evaluations`, first-seen order. */
   agentIds: string[];
+  /**
+   * Set when the workbench ships a later revision of this Benchmark as a seed: its manifest
+   * version. `POST …/benchmarks/:benchmarkId/seed` applies it, replacing the copy whole. Absent
+   * from a server that predates it.
+   */
+  seedUpdate?: { version: string };
 }
 
 /** GET …/benchmarks. */

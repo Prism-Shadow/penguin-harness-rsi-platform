@@ -31,15 +31,19 @@
  * Packages use `x.y.z` versions; existing `YYYY.MM.DD.N` date versions remain readable. Whatever an
  * Agent may edit on disk carries one, so a copy says which revision of its content it holds. A
  * Benchmark starts at the day's `.1` (nextDateVersion); benchmark-design moves it on whenever it
- * changes a case or the status; an import keeps the package's own. Nothing compares them for
- * updates: a Benchmark is frozen once created, so there is never a newer one to offer.
+ * changes a case or the status; an import keeps the package's own. A Benchmark is frozen once
+ * created, so the only versions ever compared are a built-in seed's against the copy of it a
+ * workbench holds: a newer seed is offered, never written over the copy.
+ *
+ * The manifest is read only as a plain file (plain-file.ts): one that is a link is not this
+ * Benchmark's to read, and lists the Benchmark as unreadable rather than showing another file.
  */
-import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml, TomlError } from "smol-toml";
 import { atomicWriteFile } from "./atomic-write.js";
 import { DATE_VERSION_PATTERN } from "./dates.js";
 import { isValidId } from "./ids.js";
+import { NotPlainFileError, readPlainText } from "./plain-file.js";
 
 /** The manifest's file name, at the root of a Benchmark's directory. */
 export const BENCHMARK_MANIFEST = "benchmark_config.toml";
@@ -52,7 +56,7 @@ export const BENCHMARK_MANIFEST = "benchmark_config.toml";
 export type BenchmarkStatus = "draft" | "published" | "failed";
 
 /**
- * Where a copy came from: `builtin` (seeded when the Project was created), `manual` (the create
+ * Where a copy came from: `builtin` (one of the workbench's seeds), `manual` (the create
  * form), `agent` (benchmark-design wrote it), `git` (an Agent imported a repository folder) or
  * `zip` (an uploaded package).
  */
@@ -410,17 +414,23 @@ function isMissing(error: unknown): boolean {
 /**
  * The manifest of the Benchmark in `benchDir`, or null when the directory is not a Benchmark: its
  * name is not an id (`.seeding/`, `.harbor/`), or it holds no manifest. A manifest that is there
- * but cannot be read throws: a BenchmarkManifestError for what it holds, the filesystem's error
- * otherwise. Reading never writes.
+ * but cannot be read throws: a BenchmarkManifestError for what it holds — or for a manifest that
+ * is a link, or anything else that is neither a file nor a folder — and the filesystem's error
+ * otherwise (a folder where the file belongs, say). Reading never writes.
  */
 export async function readBenchmarkManifest(benchDir: string): Promise<BenchmarkManifest | null> {
   const id = path.basename(benchDir);
   if (!isValidId(id)) return null;
   let text: string;
   try {
-    text = await fs.readFile(path.join(benchDir, BENCHMARK_MANIFEST), "utf8");
+    text = await readPlainText(path.join(benchDir, BENCHMARK_MANIFEST));
   } catch (error) {
     if (isMissing(error)) return null;
+    if (error instanceof NotPlainFileError) {
+      throw invalid(
+        "the file is a link, or not a plain file; a manifest is a plain file of the Benchmark's own.",
+      );
+    }
     throw error;
   }
   return parseBenchmarkManifest(text, id);

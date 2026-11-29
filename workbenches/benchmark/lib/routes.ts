@@ -13,6 +13,9 @@
  *                                                       overwrite?, origin? }`, or the zip itself
  *                                                       as the body (`?overwrite=1`)
  *   GET    /benchmarks/:benchmarkId/archive             export the package
+ *   POST   /benchmarks/:benchmarkId/seed                apply the later revision of a seed that
+ *                                                       the list offers (`seedUpdate`): the seed's
+ *                                                       package through the overwrite import
  *   GET    /benchmarks/:benchmarkId/cases[?page=]       its cases, five a page when paged
  *   GET    /benchmarks/:benchmarkId/cases/:caseId/files[/content]          a case's statement
  *   GET    /benchmarks/:benchmarkId/cases/:caseId/rubric/files[/content]   a case's rubric
@@ -39,6 +42,7 @@ import { badRequest, errorResponse, notFound } from "./errors.js";
 import { isValidId } from "./format/ids.js";
 import { benchmarkOf, parsePromptRequest, promptQueryBody, specOf } from "./prompt-request.js";
 import { benchmarkFolder, buildRequest } from "./prompts.js";
+import type { SeedUpdates } from "./seed-updates.js";
 import type { BenchmarkCaseInput, BenchmarkStore } from "./store.js";
 import { parseTaskRecord, type TaskLog } from "./task-log.js";
 import {
@@ -54,6 +58,8 @@ import { MAX_ARCHIVE_BYTES } from "./zip-guards.js";
 
 export interface RouteDeps {
   store: BenchmarkStore;
+  /** The seeds' later revisions, which the list offers and `…/seed` applies. */
+  seedUpdates: SeedUpdates;
   tasks: TaskLog;
   /** The workbench's data folder (absolute), which the prompts name the Benchmarks under. */
   dataDir: string;
@@ -205,6 +211,22 @@ export function benchmarkRoutes(
     return { status: 201, body: { benchmark } satisfies BenchmarkArchiveImportResponse };
   };
 
+  // The seed's later revision over this copy, through the overwrite import: the copy is replaced
+  // whole, evaluations included — the page says so before it sends one — and `benchmark_busy`
+  // still refuses a copy being evaluated. Only a copy that is there is updated.
+  const applySeed = async (benchmarkId: string): Promise<WorkbenchResponse> => {
+    const archive = await deps.seedUpdates.packageOf(benchmarkId);
+    if (archive === null) throw notFound(`No built-in Benchmark has the id ${benchmarkId}.`);
+    if ((await store.get(benchmarkId)) === null) {
+      throw notFound(`Benchmark does not exist: ${benchmarkId}`);
+    }
+    const benchmark = await store.importArchive(archive, {
+      overwrite: true,
+      origin: { kind: "builtin" },
+    });
+    return { status: 201, body: { benchmark } satisfies BenchmarkArchiveImportResponse };
+  };
+
   // Export a published Benchmark's package: a binary attachment the import takes back unchanged.
   const exportArchive = async (benchmarkId: string): Promise<WorkbenchResponse> => {
     const { fileName, data } = await store.exportArchive(benchmarkId);
@@ -312,7 +334,12 @@ export function benchmarkRoutes(
     }
     if (head === "benchmarks") {
       if (id === undefined) {
-        if (method === "GET") return { body: await store.list() };
+        if (method === "GET") {
+          const listed = await store.list();
+          return {
+            body: { ...listed, benchmarks: await deps.seedUpdates.mark(listed.benchmarks) },
+          };
+        }
         if (method === "POST") return createBenchmark(req);
       } else if (id === "archive" && sub === undefined && method === "POST") {
         return importArchive(req);
@@ -321,6 +348,8 @@ export function benchmarkRoutes(
           await store.remove(requireValidId(id));
           return { status: 204 };
         }
+      } else if (sub === "seed" && caseId === undefined && method === "POST") {
+        return applySeed(requireValidId(id));
       } else if (method === "GET") {
         const benchmarkId = requireValidId(id);
         if (sub === "archive" && caseId === undefined) return exportArchive(benchmarkId);

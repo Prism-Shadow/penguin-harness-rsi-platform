@@ -30,16 +30,17 @@
 | `./api` | 处理器的 HTTP 契约，取自 `workbenches/benchmark/lib/api.ts`：其类型、`CASES_PER_PAGE` 与 `casePage`；不导入任何模块，可由浏览器端打包 |
 | `./prompts` | `buildRequest` 与 `TaskSpec`，取自 `workbenches/benchmark/lib/prompts.ts`：各任务发送的提示词；不导入任何模块 |
 | `./workbenches/*`、`./icon.svg` | 发布的文件 |
+| `./seeds/*` | 逐个文件的种子与 `catalog.json`，供 harness 的组件画廊与官网读取，不进任何 Agent |
 
 工作台目录就是工作台运行时的全部，它需要的一切都在其中：
 
 | 路径 | 内容 |
 | --- | --- |
 | `package.json` | 清单：一个 `Workbench` 模块，requires 宿主的 `WorkbenchHost`、provides `WorkbenchMain`，贡献一个标签页，以 iframe 渲染 `ui/index.html` |
-| `index.ts` | 处理器，由宿主编译：工作台接口下的 Benchmark 路由，数据存在其 agent 级数据目录（`<agentDir>/app/data/benchmark/`）；各任务发送的提示词；页面发起的任务（记在工作台状态里）；首次加载时写入的种子 |
-| `lib/` | 处理器的模块：`format/`（`./format` 的副本，由 `scripts/copy-format.mjs` 写出）、`vendor/`（smol-toml 与 yaml 的 TypeScript 源码及其许可）、基于 `node:zlib` 的 zip 容器 |
+| `index.ts` | 处理器，由宿主编译：工作台接口下的 Benchmark 路由，数据存在其 agent 级数据目录（`<agentDir>/app/data/benchmark/`）；各任务发送的提示词；页面发起的任务（记在工作台状态里）；从归档写入的种子 |
+| `lib/` | 处理器的模块：`format/`（`./format` 的副本，由 `scripts/copy-format.mjs` 写出）、`vendor/`（smol-toml 与 yaml 各一个打包好的 `.js`，含许可，由 `toml.ts` 与 `yaml.ts` 在运行时加载；由 `scripts/build-vendor.mjs` 写出）、基于 `node:zlib` 的 zip 容器 |
+| `seeds.json.gz.b64` | 示例与内置 Benchmark 的文本归档：gzip 压缩的 JSON `{ version, files }` 的 base64。加载时处理器写入数据目录 `.seeded` 标记从未列过的种子 id；种子的新版本只在列表里提示，不会自行覆盖副本 |
 | `ui/` | 页面，由 Vite 构建（打包 React 与 `@prismshadow/penguin-ui`，不含 Mermaid；只有文本文件，字体与图片内联）：从自己的地址读出 Project、Agent 与服务端，以打开它的人的身份调用处理器与 Web App 自己的接口 |
-| `seeds/` | 种子 Benchmark 与 `catalog.json`（供 harness 的组件画廊与官网列出） |
 
 管理员的页面另经宿主的机器代理读取各机器上同一 Agent 的工作台副本，按 id 合并；尚未升级的机器改读它旧的 `/api/projects/:projectId/benchmarks` 接口（兼容代码，留到 1.0）。
 
@@ -49,7 +50,7 @@ Node 24、pnpm 11。
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm typecheck        # 格式副本是最新的、tsc（包、处理器、页面）、按宿主选项编译处理器、各工具包
+pnpm typecheck        # 格式副本与解析器打包是最新的、tsc（包、处理器、页面）、按宿主选项编译处理器、各工具包
 pnpm test             # vitest：格式、处理器（替身宿主）、页面（happy-dom）、Skill、脚本
 pnpm build            # tsup（./format、./api、./prompts）→ vite（workbenches/benchmark/ui/）→ lib/format → ifaces.json → 工具包
 pnpm format:check
@@ -60,7 +61,7 @@ pnpm pack:check       # 构建后：静态探测，以及两次 npm pack 的 sha
 
 ### 种子
 
-`node scripts/build-seeds.mjs` 从 benchmark 仓库的 `PINNED_COMMIT`（或以 `--repo <checkout>` 指定含该提交的本地克隆）重建 `workbenches/benchmark/seeds/` 及其 `catalog.json`；`--check` 在两者会变化时失败，CI 会运行它。移动固定提交即改变包的内容。
+`node scripts/build-seeds.mjs` 从 benchmark 仓库的 `PINNED_COMMIT`（或以 `--repo <checkout>` 指定含该提交的本地克隆）重建 `seeds/`、其 `catalog.json` 与工作台的 `seeds.json.gz.b64`。内置集合是 PenguinHarness Benchmark Sec A–E 与 GDPEVO Essential 各场景的 Train / Test（`BUILTIN`），另加示例。`--check` 在其中任一会变化时失败，CI 会运行它。移动固定提交、集合或示例即改变包的内容，并递增 `SEEDS_VERSION`。
 
 ## 发布
 

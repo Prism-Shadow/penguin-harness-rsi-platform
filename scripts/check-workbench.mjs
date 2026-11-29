@@ -13,15 +13,20 @@
  * not load shows nothing. This script builds the same program, with the plugin types a 0.2.19
  * server writes (test/fixtures/harness-0.2.19/plugin.d.ts), and fails on any diagnostic.
  *
- * Then it emits the program, as the host does, into a folder whose `package.json` says
- * `"type": "module"` like the workbench's, imports the emitted entry, and asks the handler for the
- * Benchmarks of an empty data folder: an import the compiler resolved but Node cannot (a file the
- * emit does not carry) fails here rather than in a host.
+ * Then it emits the program, as the host does, into `<folder>/.build/<revision>/` of a folder whose
+ * `package.json` says `"type": "module"` like the workbench's and which holds what the handler
+ * reads from its source folder at run time — the bundled parsers (lib/vendor/*.js) and the seeds
+ * archive — imports the emitted entry, and asks the handler for the Benchmarks of an empty data
+ * folder: an import the compiler resolved but Node cannot (a file the emit does not carry) fails
+ * here rather than in a host. It fails too when the program holds a JavaScript file, anything of
+ * lib/vendor, or a declaration file of the folder's own: the host compiles the handler's own
+ * TypeScript and nothing more, and the desktop app packs a built-in plugin without its `*.d.ts`.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 import ts from "typescript";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -88,6 +93,17 @@ host.resolveModuleNameLiterals = (literals, containingFile, redirected, opts, so
   );
 
 const program = ts.createProgram([ENTRY, CHECK_FILE], options, host);
+const compiled = program
+  .getSourceFiles()
+  .filter((source) => !program.isSourceFileFromExternalLibrary(source))
+  .map((source) => path.relative(DIR, source.fileName).split(path.sep).join("/"))
+  .filter((rel) => !rel.startsWith(".."));
+// Nothing of the bundled parsers (lib/vendor) is the host's to compile, nor any declaration file of
+// the folder's own: the desktop app packs a built-in plugin without its `*.d.ts`.
+const foreign = compiled.filter(
+  (rel) => /\.[cm]?js$/.test(rel) || rel.startsWith("lib/vendor/") || rel.endsWith(".d.ts"),
+);
+if (foreign.length > 0) fail(`the host would compile more than the handler: ${foreign.join(", ")}`);
 const diagnostics = ts.getPreEmitDiagnostics(program);
 if (diagnostics.length > 0) {
   const text = ts.formatDiagnostics(diagnostics, {
@@ -105,13 +121,27 @@ for (const source of program.getSourceFiles()) {
   if (result.emitSkipped) fail(`could not emit ${path.relative(ROOT, source.fileName)}`);
   emitted += 1;
 }
-// The workbench's own package.json is what makes the emitted files ES modules there, and its
-// seeds are what the first load copies into the data folder.
+// The workbench's own package.json is what makes the emitted files ES modules there; the bundled
+// parsers are what lib/toml.ts and lib/yaml.ts load from the source folder, and the seeds archive
+// is what the first load unpacks into the data folder.
 fs.copyFileSync(path.join(DIR, "package.json"), path.join(out, "workbench", "package.json"));
-fs.symlinkSync(path.join(DIR, "seeds"), path.join(out, "workbench", "seeds"), "dir");
-const seeds = fs
-  .readdirSync(path.join(DIR, "seeds"), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory()).length;
+fs.mkdirSync(path.join(out, "workbench", "lib", "vendor"), { recursive: true });
+for (const name of fs.readdirSync(path.join(DIR, "lib", "vendor"))) {
+  if (name.endsWith(".js")) {
+    fs.copyFileSync(
+      path.join(DIR, "lib", "vendor", name),
+      path.join(out, "workbench", "lib", "vendor", name),
+    );
+  }
+}
+const ARCHIVE = "seeds.json.gz.b64";
+fs.copyFileSync(path.join(DIR, ARCHIVE), path.join(out, "workbench", ARCHIVE));
+const archived = JSON.parse(
+  gunzipSync(Buffer.from(fs.readFileSync(path.join(DIR, ARCHIVE), "utf8"), "base64")).toString(
+    "utf8",
+  ),
+);
+const seeds = new Set(Object.keys(archived.files).map((rel) => rel.split("/", 1)[0])).size;
 
 const dataDir = path.join(out, "data");
 const { default: pkg } = await import(pathToFileURL(path.join(outDir, "index.js")).href);
@@ -154,5 +184,5 @@ const broken = listed.filter((benchmark) => benchmark.manifestError !== undefine
 if (broken.length > 0)
   fail(`seeds whose manifest does not read: ${broken.map((b) => b.id).join(", ")}`);
 console.log(
-  `check-workbench: ${emitted} files compile under the host's options; the emitted handler seeds and lists ${listed.length} Benchmarks`,
+  `check-workbench: ${emitted} files compile under the host's options; the emitted handler seeds and lists ${listed.length} Benchmarks (${archived.version})`,
 );

@@ -22,7 +22,9 @@
  * unknown origin; reading never rewrites one. A manifest that is there but says something
  * unusable lists the Benchmark as failed, under its directory name, with `manifestError` saying
  * why, so nothing offers to use it; a corrupt scoreboard degrades to no scores. A filesystem error
- * reading a manifest is not a fact about the Benchmark and fails the request.
+ * reading a manifest is not a fact about the Benchmark and fails the request. The data folder is
+ * Agent-writable, so neither file is read through a link (format/plain-file.ts): a manifest that is
+ * one lists the Benchmark as unreadable, and a scoreboard that is one counts as no scores.
  *
  * Case and Evaluation averages are authoritative file values: validated, never recomputed.
  */
@@ -36,6 +38,7 @@ import {
   type BenchmarkManifest,
 } from "./format/manifest.js";
 import { nextDateVersion } from "./format/dates.js";
+import { readPlainText } from "./format/plain-file.js";
 import { SCOREBOARD_FILE, emptyScoreboard, parseScoreboard } from "./format/scoreboard.js";
 import type {
   BenchmarkArchiveGitOrigin,
@@ -75,8 +78,11 @@ export interface BenchmarkCreateInput {
 /** How an uploaded package is written: over a taken id or not, and where it came from. */
 export interface BenchmarkImportOptions {
   overwrite: boolean;
-  /** The repository folder the package was fetched from; absent for an upload, whose origin is `zip`. */
-  origin?: BenchmarkArchiveGitOrigin;
+  /**
+   * The repository folder the package was fetched from, or `builtin` for a seed's newer revision
+   * applied over its copy (seed-updates.ts); absent for an upload, whose origin is `zip`.
+   */
+  origin?: BenchmarkArchiveGitOrigin | { kind: "builtin" };
 }
 
 /** A Benchmark's package as a zip, and the name its download is offered under. */
@@ -304,7 +310,7 @@ export class BenchmarkStore {
    * manifest, written with its id, with the origin rewritten to `zip` and the time of this import,
    * or to `git` with the repository folder `options.origin` names for a package fetched from one
    * (the version stays the package's, or none when it has none: it names the content, not the
-   * copy); and a `scoreboard.yaml` with no
+   * copy), or to `builtin` for a seed's newer revision; and a `scoreboard.yaml` with no
    * evaluations, since a package carries none. A taken id is a 409 unless `overwrite`, which
    * replaces the whole directory, its scoreboard and `.jobs/` included — except while an
    * evaluation of it is still running (`runningTrial`), which would go on writing its trials and
@@ -334,15 +340,17 @@ export class BenchmarkStore {
     const manifest: BenchmarkManifest = {
       ...packaged,
       origin:
-        origin !== undefined
-          ? {
-              kind: "git",
-              url: origin.url,
-              ref: origin.ref,
-              path: origin.path,
-              imported_at: importedAt,
-            }
-          : { kind: "zip", imported_at: importedAt },
+        origin === undefined
+          ? { kind: "zip", imported_at: importedAt }
+          : origin.kind === "builtin"
+            ? { kind: "builtin" }
+            : {
+                kind: "git",
+                url: origin.url,
+                ref: origin.ref,
+                path: origin.path,
+                imported_at: importedAt,
+              },
     };
     try {
       await placeBenchmark(
@@ -582,11 +590,9 @@ export class BenchmarkStore {
     // scoreboard.yaml: evaluations[] is appended over time; bad entries are dropped one by one.
     let evaluations: BenchmarkEvaluation[] = [];
     try {
-      evaluations = parseScoreboard(
-        await fs.readFile(path.join(benchDir, SCOREBOARD_FILE), "utf8"),
-      );
+      evaluations = parseScoreboard(await readPlainText(path.join(benchDir, SCOREBOARD_FILE)));
     } catch {
-      // No scores yet.
+      // No scores yet, or a link standing for the file, which is not this Benchmark's to read.
     }
 
     // Case count: number of semantic Case subfolders.

@@ -8,8 +8,9 @@
  *   Skill folder of the package, each with its `SKILL.md`, and the workbench folder.
  * - When the host reads that folder, its manifest has the workbench module take the host's
  *   `WorkbenchHost` from `Host` and provide the `WorkbenchMain` handler; the handler, loaded
- *   through the folder's `index.ts` default export, seeds the Benchmarks the folder ships into its
- *   data folder on the first load and lists every one of them as usable.
+ *   through the folder's `index.ts` default export, unpacks the seeds archive the folder ships
+ *   into its data folder on the first load and lists every one of them as usable — the very
+ *   Benchmarks the package's `seeds/catalog.json` names for the harness.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -81,7 +82,7 @@ describe("the package's default export", () => {
 });
 
 describe("the workbench as the host loads it", () => {
-  it("seeds the Benchmarks its folder ships on the first load and lists every one as usable", async () => {
+  it("seeds the Benchmarks its archive ships on the first load, those its catalog names, each usable", async () => {
     const wb = await createTestWorkbench({ asShipped: true });
     try {
       const res = await wb.get("/benchmarks");
@@ -89,9 +90,10 @@ describe("the workbench as the host loads it", () => {
       expect(statusOf(res)).toBe(200);
       const { benchmarks, dir } = res.body as BenchmarksResponse;
       expect(dir).toBe(wb.dataDir);
-      expect(benchmarks.map((b) => b.id).sort()).toEqual(
-        foldersIn(path.join(ROOT, "workbenches", "benchmark", "seeds")),
-      );
+      const catalog = JSON.parse(
+        fs.readFileSync(path.join(ROOT, "seeds", "catalog.json"), "utf8"),
+      ) as Array<{ id: string }>;
+      expect(benchmarks.map((b) => b.id).sort()).toEqual(catalog.map((seed) => seed.id).sort());
       for (const benchmark of benchmarks) {
         expect(benchmark.manifestError, benchmark.id).toBeUndefined();
         expect(benchmark.status, benchmark.id).toBe("published");
