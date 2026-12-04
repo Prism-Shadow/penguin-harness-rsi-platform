@@ -1,32 +1,36 @@
 # Cases run through Harbor
 
-A Case is run through Harbor when its `statement/README.md` has a `## How this case is run` section that names the [Harbor](https://github.com/harbor-framework/harbor) framework, links a repository and gives the `harbor run` launch. Its task is a Harbor task directory kept in that repository, not in the Case directory: the Case directory is `CASE-NNN-<task>`, the statement describes the task and how it is launched, and `rubric/README.md` scores the verifier's reward out of 100. One evaluation cell is one Harbor trial: Harbor starts the task's container in Docker, the PenguinHarness adapter installs the PenguinHarness CLI inside it and runs the Test Agent there, and the task's own verifier grades what the agent left.
+A Case is run through Harbor when its `statement/README.md` has a `## How this case is run` section that names the [Harbor](https://github.com/harbor-framework/harbor) framework, links a repository and gives the `harbor run` launch. Its task files come from a pinned Git checkout or a pinned Harbor registry dataset: the Case directory is `CASE-NNN-<task>`, the statement describes the task and how it is launched, and `rubric/README.md` scores the verifier's reward out of 100. One evaluation cell is one Harbor trial: Harbor starts the task's container in Docker, the PenguinHarness adapter installs the PenguinHarness CLI inside it and runs the Test Agent there, and the task's own verifier grades what the agent left.
 
 The repository's README section *Running a task (for agents)*, which the statement links, is the authority on how a trial is run: fetching the repository at a commit, the launch, concurrency and Docker networks, retries, what `result.json` holds, credentials and failures. This file says only what PenguinHarness adds: where the checkout lives, what the Test Agent's State is, and how a trial becomes a protocol result. It replaces the Workspace launch, the Trace binding and the Rubric judgement of `SKILL.md` for such a Case; the Contract, the visibility rules, the failure codes and the Return format stay as `SKILL.md` states them.
 
 **The model, and no credentials.** Every cell runs the request's `provider` / `model_id`, which the caller fixes as `SKILL.md`'s "For the caller" says: the pair its own instructions name, else its own Session's model from its Environment. When it cannot determine the model, the caller stops and asks the user. Neither the caller nor a cell ever reads the server's `api-token` file, a Project's `.project_config.toml` (it holds the model keys) or the server's auth database `web.db`, and neither calls the server's HTTP API with a token read from disk — not to find the model, and not to check its key. The adapter reads the saved model entry itself, and the repository's helper prints the one host a cell needs (§B.3).
 
-**What the statement gives.** The Case's statement names the task repository, commit and launch:
+**What the statement gives.** The Case's statement names the task source and launch:
 
 | Value | In the statement |
 | --- | --- |
-| `REPO` | The repository: the **Task** line's link up to `/tree/` |
-| `SHA` | The full 40-character lowercase data commit named in both the Task link and the checkout sentence |
+| `REPO` | For Git tasks, the **Task** line's link up to `/tree/` |
+| `SHA` | For Git tasks, the full 40-character lowercase data commit named in both the Task link and the checkout sentence |
+| `MATERIALIZER` | Optional relative path to the pinned Git checkout’s `materialize.py`, named in **Data preparation** as `python3 <MATERIALIZER> --output <TASK_PATH>`. |
+| `DATASET`, `DATASET_TASKS` | Optional **Dataset** line with a full `org/name@sha256:<digest>` reference and the number of tasks. It requires an explicit **Adapter** link. |
 | `TASK_PATH`, `TASK` | `-p <TASK_PATH>` and `-i <TASK>` of the launch |
 | `HARBOR_VERSION` | `harbor==<HARBOR_VERSION>` of the launch |
 | `AGENT` | `-a <AGENT>` of the launch: the adapter import path. A shared adapter link identifies its separate checkout (§A.7); older Cases use the task repository's `agents/` |
 | `RUN_TIMEOUT`, `MAX_TURNS` | `--ak run_timeout=<RUN_TIMEOUT>` and `--ak max_turns=<MAX_TURNS>` of the launch: the per-trial soft timeout and turn cap |
 | The time-budget line | `--ak time_budget_note='<sentence>'`: present only where the benchmark's measured runs told the agent its time budget; the adapter puts the sentence before the task's instruction |
 | The host line | `--allow-agent-host <model provider API host>`: present only for a task whose agent phase has no network (§B.3) |
-| The overlay line | `--extra-docker-compose <overlay>`: present only where the repository allows the shared network (§A.9) |
+| The overlay line | `--extra-docker-compose <overlay>`: either the documented shared-network overlay (§A.9) or a task-specific container configuration in the pinned adapter checkout |
 
-Require the Task link and checkout instruction to name the same full 40-character lowercase commit. A branch, tag or abbreviated task commit is `benchmark_invalid`. Record the task repository and commit with the evaluation. The shared run instructions and adapter may link to `main`. Record the adapter commit selected in §A.7. All trials using the same adapter link in this experiment share that revision.
+For Git data, require the Task link and checkout instruction to name the same full 40-character lowercase commit. A branch, tag or abbreviated task commit is `benchmark_invalid`. Record the task repository and commit with the evaluation. The shared run instructions and adapter may link to `main`. Record the adapter commit selected in §A.7. All trials using the same adapter link in this experiment share that revision.
 
-The Case id without its `CASE-NNN-` prefix must equal `TASK`; otherwise the Case is `benchmark_invalid`. A statement with both the host line and the overlay line is `benchmark_invalid` as well: the repository never allows the shared network for a task without network.
+If a Case declares a registry dataset, use its content digest in place of the data Git commit. The **Task** line identifies a member of that release. Use only the dataset declared by the Case, verify that `-p` is `.frontier-data/<dataset-name>`, and resolve the adapter from its separate Git link. Record both the dataset digest and adapter commit with the evaluation.
+
+For Git tasks with a ready-to-run tree, the Case id without its `CASE-NNN-` prefix must equal `TASK`. For a prepared Git checkout or a registry dataset, the **Task** line must name the exact `-i` value, and that task directory must exist under `TASK_PATH`. A dot in the upstream task name becomes a hyphen in the Workbench Case id. Check that this mapping is unique before running. Use the Case id for the scoreboard and record the exact upstream task name in the evaluation. Treat any mismatch as `benchmark_invalid`. A statement with both the host line and a shared-network overlay is `benchmark_invalid`. A task-specific overlay may coexist with the host line when it preserves the task network isolation.
 
 ## A. The caller: shared setup once, then the cells
 
-The agent that fans out the cells performs steps 1–10 once, before its first `run_subagent` for the Benchmark, then runs the cells as "Running the cells" below says. A worker that finds no ready checkout does not race it: it takes the same lock, and either waits behind whoever holds it or, holding it, performs these steps itself. A checkout is named by the commit it holds and, once ready, is never changed or deleted, apart from the install bundle step 10 adds to the adapter checkout — cells of this evaluation and of any other read it at the same time.
+The agent that fans out the cells performs steps 1–10 once, before its first `run_subagent` for the Benchmark, then runs the cells as "Running the cells" below says. A worker that finds no ready checkout does not race it: it takes the same lock, and either waits behind whoever holds it or, holding it, performs these steps itself. A checkout is named by the commit or dataset digest it holds and, once ready, is never changed or deleted, apart from the install bundle step 10 adds to the adapter checkout — cells of this evaluation and of any other read it at the same time.
 
 1. **Tools.** Require `docker info` to reach a daemon as the current user, `docker compose version` to report v2, `uv --version` (it provides `uvx`), `tar`, `python3`, and `curl` or `git` (a separate shared adapter requires `git`). When one is missing the evaluation cannot run on this machine: a caller says which tool is missing and stops; a worker returns `evaluation_failed`.
 2. **The checkout's place,** named by the pinned commit, in the Self-Evolution Workbench's cache folder of the Agent whose data folder holds the Benchmark (`…/app/data/benchmark/<benchmark_id>` → `…/app/cache/benchmark/harbor`):
@@ -37,9 +41,11 @@ The agent that fans out the cells performs steps 1–10 once, before its first `
    CHECKOUT="$CHECKOUT_ROOT/<last path segment of REPO>-$SHA"   # e.g. penguin-harness-benchmark-<40 hex>
    ```
 
+   For a registry dataset, set `CHECKOUT="$CHECKOUT_ROOT/datasets/<org>/<dataset-name>/<digest>"`. Create its parent before taking the lock. The digest and the dataset name come from the validated reference. The adapter still has its own checkout in step 7.
+
 3. **Ready already?** When `$CHECKOUT/.penguin-ready` exists, the checkout is complete: use it, and go to step 7. A `$CHECKOUT` without that file was not made by these steps: leave it alone; a caller tells the user, a worker returns `evaluation_failed`.
 4. **Lock.** `mkdir -p "$CHECKOUT_ROOT"`, then `mkdir "$CHECKOUT.lock"`: it succeeds for exactly one process. Any other checks every 10 seconds until `$CHECKOUT/.penguin-ready` exists (then uses the checkout) or the lock is gone (then tries to take it). A lock older than 60 minutes with no ready checkout is stale: remove it and take it.
-5. **Build the checkout beside it,** never in it, holding the lock. Fetch the commit as the run rules do, the archive first:
+5. **Build the checkout beside it,** never in it, holding the lock. For a Git task, fetch the commit as the run rules do, the archive first:
 
    ```bash
    TMP="$(mktemp -d "$CHECKOUT_ROOT/.fetch-XXXXXX")"
@@ -47,19 +53,36 @@ The agent that fans out the cells performs steps 1–10 once, before its first `
    curl -fsSL "https://codeload.github.com/<owner>/<repo>/tar.gz/$SHA" | tar -xz -C "$TMP" --strip-components=1
    ```
 
-   For another host, or when the archive fails, start again from a fresh empty `$TMP` with git: `git -C "$TMP" init -q && git -C "$TMP" fetch -q --depth 1 "<REPO>" "$SHA" && git -C "$TMP" checkout -q FETCH_HEAD`. Then, inside `$TMP`, `uvx --from harbor==<HARBOR_VERSION> harbor --version` downloads and caches the pinned Harbor (nothing is installed globally). There is no setup step: the repository commits every task directory. Run Harbor and its Python only from inside a checkout, never from the home directory, where a stray Python file can shadow the standard library.
+   For another host, or when the archive fails, start again from a fresh empty `$TMP` with git: `git -C "$TMP" init -q && git -C "$TMP" fetch -q --depth 1 "<REPO>" "$SHA" && git -C "$TMP" checkout -q FETCH_HEAD`. Then, inside `$TMP`, `uvx --from harbor==<HARBOR_VERSION> harbor --version` downloads and caches the pinned Harbor (nothing is installed globally). A Git task checkout carries its task directories already. Run Harbor and its Python only from inside a checkout, never from the home directory, where a stray Python file can shadow the standard library.
+
+   When the Git Case declares **Data preparation**, prepare the materialized task tree after fetching the fixed checkout and before publishing the ready marker. Resolve `MATERIALIZER` relative to the checkout root. Confirm it is a file named `materialize.py` inside that checkout and that the declared output equals the relative `TASK_PATH` from the launch. The output must resolve inside the checkout. Run the command once from that checkout.
+
+   ```bash
+   (cd "$TMP" && python3 "$MATERIALIZER" --output "$TASK_PATH")
+   ```
+
+   Return `evaluation_failed` if preparation fails. For multiple Cases sharing a checkout, the same data preparation and output path must be used.
+
+   For a registry dataset, create an empty `TMP="$(mktemp -d "$(dirname "$CHECKOUT")/.fetch-XXXXXX")"` while holding the lock. Run [prepare-harbor-dataset.py](prepare-harbor-dataset.py) from this Skill's reference directory with the same fresh `$TMP`, the exact dataset and Harbor release from the statement, and its task count. This exports task files only. It must finish successfully before creating the ready marker.
+
+   ```bash
+   python3 "<absolute path to this Skill's reference/prepare-harbor-dataset.py>" \
+     --checkout "$TMP" --dataset "$DATASET" --tasks "$DATASET_TASKS" --harbor-version "$HARBOR_VERSION"
+   ```
+
+   Report a failed download or an incomplete dataset as `evaluation_failed`; never start cells from a partial checkout.
 6. **Publish,** in one rename: `touch "$TMP/.penguin-ready"`, then `[ -e "$CHECKOUT" ] || mv "$TMP" "$CHECKOUT"`, then `[ ! -e "$TMP" ] || rm -r "$TMP"` (nothing is left there unless another process published first) and `rmdir "$CHECKOUT.lock"`. When a step fails before this, remove `$TMP` and the lock: no checkout is ever seen half-made. Delete with `rm -r`, never `rm -rf`: PenguinHarness's default command policy holds any command that contains a recursive force delete, the whole command with it, until a person allows it, and an unattended Session refuses it.
 7. **Run rules and adapter.** For a shared adapter link to `main`, the caller resolves `ADAPTER_SHA` once per experiment from the first column of `git ls-remote --exit-code https://github.com/Prism-Shadow/penguin-harness-benchmark.git refs/heads/main`. If the link specifies a full commit, use it directly. Pass the resolved commit to each worker in its prompt alongside the protocol request, including on retries. Cache the adapter checkout at `$CHECKOUT_ROOT/adapters/$ADAPTER_SHA`, separately from full task checkouts. Create the parent directory and reuse the lock, ready marker and atomic publish in steps 3–6 for this destination. When preparing its empty temporary directory, fetch only the adapter files:
 
    ```bash
    git clone --filter=blob:none --sparse --no-checkout https://github.com/Prism-Shadow/penguin-harness-benchmark.git "$TMP"
-   git -C "$TMP" sparse-checkout set agents
+   git -C "$TMP" sparse-checkout set agents tools/frontierharness
    git -C "$TMP" checkout --detach "$ADAPTER_SHA"
    ```
 
    Set `ADAPTER_CHECKOUT` to the published adapter checkout. For a Case without a shared adapter link, set `ADAPTER_CHECKOUT="$CHECKOUT"`. Export `ADAPTER_DIR="$ADAPTER_CHECKOUT/agents"`. Read the run rules linked by the statement. For a link to the shared guide on `main`, read *Running a task (for agents)* in `$ADAPTER_CHECKOUT/README.md` at the same revision as the adapter. Run Harbor from the task data checkout.
 8. **Images,** optional. Pre-pull the selected tasks' prebuilt images once with `docker pull <image>`, using `environment.docker_image` and `verifier.environment.docker_image` from their `task.toml` files under `$CHECKOUT/$TASK_PATH`. Skip fields that are absent; tasks without prebuilt images build their own.
-9. **The shared network,** only when the statement's launch has the overlay line. That Compose overlay puts a trial's main container on one existing bridge network, `penguin-bench`, instead of a network of its own, so these trials stop using up the host's Docker address pools. Create the network once per host as the run rules say, unless it exists:
+9. **The shared network,** only when the statement explicitly selects the shared-network overlay. That Compose overlay puts a trial's main container on one existing bridge network, `penguin-bench`, instead of a network of its own, so these trials stop using up the host's Docker address pools. Create the network once per host as the run rules say, unless it exists:
 
    ```bash
    docker network inspect penguin-bench >/dev/null 2>&1 || docker network create --subnet 10.233.0.0/16 penguin-bench
@@ -125,7 +148,7 @@ Prepare as `SKILL.md` says — the request, the required files, `status`, the ve
 
    `$JOBS_DIR/$JOB_NAME` must not exist yet: Harbor resumes an existing job directory instead of running a new trial, so pick a new timestamp when it does.
 5. **The PenguinHarness version.** `PENGUIN_VERSION` is the `version` field of `penguin version --json`, the release number; the container installs `@prismshadow/penguin-cli` at that version, from npm or from the install bundle (step 7).
-6. **The shared network,** only when the statement's launch has the overlay line: require `docker network inspect penguin-bench` to succeed, creating the network as §A.9 says when it does not. A launch without the line runs without it: the trial makes a network of its own.
+6. **The shared network,** only when the statement selects the shared-network overlay: require `docker network inspect penguin-bench` to succeed, creating the network as §A.9 says when it does not. Other launches retain their own trial network.
 7. **Launch** the statement's command, in the foreground, from the checkout. Fill in its placeholders — `<provider>/<model_id>` with the request's pair, `<level>` with the configured `thinking_level`, `<penguin version>` with `$PENGUIN_VERSION`, `<model provider API host>` with `$HOST`, `<job name>` with `$JOB_NAME` and `<jobs dir>` with `$JOBS_DIR` — and insert `--ak agent_state_tar="$STATE_TAR" --ak host_penguin_home="$PROJECTS_DIR" --ak host_project_id="$PROJECT_ID"` and, when `$BUNDLE` (the path §A.10 names for this `$PENGUIN_VERSION`) is a file, `--ak install_bundle="$BUNDLE"`, before `--agent-setup-timeout-multiplier`. Change nothing else. A worker never builds the bundle itself: without the file, leave that line out and the container installs from the network. Without the time-budget, host and overlay lines, it reads:
 
    ```bash
@@ -142,7 +165,9 @@ Prepare as `SKILL.md` says — the request, the required files, `status`, the ve
    rm -f "$STATE_TAR"
    ```
 
-   When the statement has them, its `--ak time_budget_note='…' \`, `--allow-agent-host "$HOST" \` and `--extra-docker-compose <overlay> \` lines stay where it puts them, word for word, before the inserted options. A trial takes from a few minutes to an hour — an image pull or build, the adapter's install, the run itself up to `RUN_TIMEOUT`, then the verifier — so wait for the command to finish.
+   When the statement has them, its `--ak time_budget_note='…' \`, `--allow-agent-host "$HOST" \` and shared-network options stay where the statement puts them, before the inserted options. A trial takes from a few minutes to an hour — an image pull or build, the adapter's install, the run itself up to `RUN_TIMEOUT`, then the verifier — so wait for the command to finish.
+
+Keep a task-specific Compose option in the same position, with its relative path resolved in the pinned adapter checkout. Confirm it is a file inside that checkout. It does not use the shared-network setup. If a statement calls out verifier dependencies, prepare them as its pinned run instructions specify. A missing reward or a verifier dependency error is an infrastructure failure.
 
 The adapter, not you, reads the requested model's entry, its saved API key included, from `$PROJECTS_DIR/$PROJECT_ID/.project_config.toml` (this Project's `$PROJECT_DIR/.project_config.toml`), and copies it into the task container alone, outside the trial directory. Never pass a key with `--ae`, in an environment variable or anywhere on the command line: Harbor writes the agent's environment into the job's `config.json`. When Harbor reports that the model is not configured or has no saved key, return `evaluation_failed`: external configuration is required, and the user saves the key for that model on the Models page.
 
@@ -151,7 +176,7 @@ Retries follow the README's rule: a trial is run again only when its Test Agent 
 ## C. Score
 
 1. **The trial.** It is the one subdirectory of `$JOBS_DIR/$JOB_NAME/` that holds a `result.json` (the job's own `result.json` sits beside it); Harbor shortens the task name in the trial's name, so look it up rather than building it. No such file: return `evaluation_failed`.
-2. **The reward.** Read `verifier_result.rewards.reward`: a finite number from 0 to 1. Return `evaluation_failed` when it is missing (the verifier did not run or wrote none), and when the Test Agent never reached its model, so that nothing it did was measured: `agent_result.metadata.status` is `server_failed` or `config_failed`, or `agent_result.metadata.requests` is 0. An `exception_info` beside a reward — the agent timed out, or `penguin run` exited with an error — is scored behavior: the verifier graded what the agent left.
+2. **The reward.** Read `verifier_result.rewards.reward`: a finite number from 0 to 1. Check the verifier log and any test report the Case requires. Return `evaluation_failed` when a setup, download, or runner error prevented the original checks from running, even if the script wrote a fallback zero. Return `evaluation_failed` when the reward is missing or the Test Agent never reached its model (`agent_result.metadata.status` is `server_failed` or `config_failed`, or `agent_result.metadata.requests` is 0). If the original checks ran and produced a valid reward, use that reward even when the Test Agent reached its time limit or exited with an error.
 3. **The runtime.** Read the model the Test Agent actually ran on from `agent_result.model_usage`, whose keys are `<provider>/<model_id>`; when it is absent, from the `session_meta` record of the Test Session's Trace under the trial's `agent/penguin/traces/`. It must be exactly the request's pair; return `evaluation_failed` when it differs or neither source exists. Return that pair as `provider` and `model_id`, and the configured value as `thinking_level`.
 4. **The result.** `score` is `100 × reward` rounded to two decimal places. `cost` is `agent_result.cost_usd` at its recorded precision, or `null` when it is null or absent; never price the usage yourself. `duration_ms` is `agent_execution.finished_at − agent_execution.started_at` in whole milliseconds. `session_id` is `harbor:<trial directory name>`.
 5. **The checks after the run** stay as `SKILL.md` says: the State version, the configured `thinking_level` and the Statement and Rubric snapshots must be unchanged.
