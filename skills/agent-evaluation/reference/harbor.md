@@ -12,7 +12,7 @@ The repository's README section *Running a task (for agents)*, which the stateme
 | --- | --- |
 | `REPO` | For Git tasks, the **Task** line's link up to `/tree/` |
 | `SHA` | For Git tasks, the full 40-character lowercase data commit named in both the Task link and the checkout sentence |
-| `PREPARE_DATA` | Optional **Data preparation** command in a Git Case. For a checkout with a materializer, use `python3 materialize.py --output <TASK_PATH>`. |
+| `MATERIALIZER` | Optional relative path to the pinned Git checkout’s `materialize.py`, named in **Data preparation** as `python3 <MATERIALIZER> --output <TASK_PATH>`. |
 | `DATASET`, `DATASET_TASKS` | Optional **Dataset** line with a full `org/name@sha256:<digest>` reference and the number of tasks. It requires an explicit **Adapter** link. |
 | `TASK_PATH`, `TASK` | `-p <TASK_PATH>` and `-i <TASK>` of the launch |
 | `HARBOR_VERSION` | `harbor==<HARBOR_VERSION>` of the launch |
@@ -55,10 +55,10 @@ The agent that fans out the cells performs steps 1–10 once, before its first `
 
    For another host, or when the archive fails, start again from a fresh empty `$TMP` with git: `git -C "$TMP" init -q && git -C "$TMP" fetch -q --depth 1 "<REPO>" "$SHA" && git -C "$TMP" checkout -q FETCH_HEAD`. Then, inside `$TMP`, `uvx --from harbor==<HARBOR_VERSION> harbor --version` downloads and caches the pinned Harbor (nothing is installed globally). A Git task checkout carries its task directories already. Run Harbor and its Python only from inside a checkout, never from the home directory, where a stray Python file can shadow the standard library.
 
-   When the Git Case declares **Data preparation**, prepare the materialized task tree after fetching the fixed checkout and before publishing the ready marker. Check that `materialize.py` is a file inside the checkout and that the declared output equals the relative `TASK_PATH` from the launch. The output must resolve inside the checkout. Run the command once from that checkout.
+   When the Git Case declares **Data preparation**, prepare the materialized task tree after fetching the fixed checkout and before publishing the ready marker. Resolve `MATERIALIZER` relative to the checkout root. Confirm it is a file named `materialize.py` inside that checkout and that the declared output equals the relative `TASK_PATH` from the launch. The output must resolve inside the checkout. Run the command once from that checkout.
 
    ```bash
-   (cd "$TMP" && python3 materialize.py --output "$TASK_PATH")
+   (cd "$TMP" && python3 "$MATERIALIZER" --output "$TASK_PATH")
    ```
 
    Return `evaluation_failed` if preparation fails. For multiple Cases sharing a checkout, the same data preparation and output path must be used.
