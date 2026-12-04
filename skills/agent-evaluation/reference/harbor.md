@@ -12,6 +12,7 @@ The repository's README section *Running a task (for agents)*, which the stateme
 | --- | --- |
 | `REPO` | For Git tasks, the **Task** line's link up to `/tree/` |
 | `SHA` | For Git tasks, the full 40-character lowercase data commit named in both the Task link and the checkout sentence |
+| `PREPARE_DATA` | Optional **Data preparation** command in a Git Case. For a checkout with a materializer, use `python3 materialize.py --output <TASK_PATH>`. |
 | `DATASET`, `DATASET_TASKS` | Optional **Dataset** line with a full `org/name@sha256:<digest>` reference and the number of tasks. It requires an explicit **Adapter** link. |
 | `TASK_PATH`, `TASK` | `-p <TASK_PATH>` and `-i <TASK>` of the launch |
 | `HARBOR_VERSION` | `harbor==<HARBOR_VERSION>` of the launch |
@@ -25,7 +26,7 @@ For Git data, require the Task link and checkout instruction to name the same fu
 
 If a Case declares a registry dataset, use its content digest in place of the data Git commit. The **Task** line identifies a member of that release. Use only the dataset declared by the Case, verify that `-p` is `.frontier-data/<dataset-name>`, and resolve the adapter from its separate Git link. Record both the dataset digest and adapter commit with the evaluation.
 
-For Git data, the Case id without its `CASE-NNN-` prefix must equal `TASK`. For a registry dataset, require the task name in the **Task** line to equal the exact `-i` value and require that exact task directory in the downloaded release. Use letters, digits, underscores and hyphens for the Workbench Case id. When the registry name includes a dot, replace dots with hyphens in the Case id and keep the exact registry name in `-i`. Check that this mapping is unique among the Cases in the package before running. Use the Case id for the scoreboard and record its mapping to the registry task in the evaluation. Treat any mismatch as `benchmark_invalid`. A statement with both the host line and a shared-network overlay is `benchmark_invalid`. A task-specific overlay may coexist with the host line when it preserves the task network isolation.
+For Git tasks with a ready-to-run tree, the Case id without its `CASE-NNN-` prefix must equal `TASK`. For a prepared Git checkout or a registry dataset, the **Task** line must name the exact `-i` value, and that task directory must exist under `TASK_PATH`. A dot in the upstream task name becomes a hyphen in the Workbench Case id. Check that this mapping is unique before running. Use the Case id for the scoreboard and record the exact upstream task name in the evaluation. Treat any mismatch as `benchmark_invalid`. A statement with both the host line and a shared-network overlay is `benchmark_invalid`. A task-specific overlay may coexist with the host line when it preserves the task network isolation.
 
 ## A. The caller: shared setup once, then the cells
 
@@ -53,6 +54,14 @@ The agent that fans out the cells performs steps 1–10 once, before its first `
    ```
 
    For another host, or when the archive fails, start again from a fresh empty `$TMP` with git: `git -C "$TMP" init -q && git -C "$TMP" fetch -q --depth 1 "<REPO>" "$SHA" && git -C "$TMP" checkout -q FETCH_HEAD`. Then, inside `$TMP`, `uvx --from harbor==<HARBOR_VERSION> harbor --version` downloads and caches the pinned Harbor (nothing is installed globally). A Git task checkout carries its task directories already. Run Harbor and its Python only from inside a checkout, never from the home directory, where a stray Python file can shadow the standard library.
+
+   When the Git Case declares **Data preparation**, prepare the materialized task tree after fetching the fixed checkout and before publishing the ready marker. Check that `materialize.py` is a file inside the checkout and that the declared output equals the relative `TASK_PATH` from the launch. The output must resolve inside the checkout. Run the command once from that checkout.
+
+   ```bash
+   (cd "$TMP" && python3 materialize.py --output "$TASK_PATH")
+   ```
+
+   Return `evaluation_failed` if preparation fails. For multiple Cases sharing a checkout, the same data preparation and output path must be used.
 
    For a registry dataset, create an empty `TMP="$(mktemp -d "$(dirname "$CHECKOUT")/.fetch-XXXXXX")"` while holding the lock. Run [prepare-harbor-dataset.py](prepare-harbor-dataset.py) from this Skill's reference directory with the same fresh `$TMP`, the exact dataset and Harbor release from the statement, and its task count. This exports task files only. It must finish successfully before creating the ready marker.
 
