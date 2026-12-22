@@ -42,6 +42,7 @@ import type {
   BenchmarkCreateResponse,
   BenchmarksResponse,
   CaseFilesResponse,
+  TasksResponse,
 } from "../../workbenches/benchmark/lib/api.js";
 import { exists, write } from "../helpers/files.js";
 import {
@@ -224,7 +225,7 @@ describe("the workbench's Benchmarks", () => {
 
   describe("the list", () => {
     it("an empty folder lists no Benchmarks, naming the folder a new one would go in", async () => {
-      expect(await list()).toEqual({ benchmarks: [], dir });
+      expect(await list()).toMatchObject({ benchmarks: [], dir });
     });
 
     it("never lists a staging copy an interrupted write left, or the Harbor checkouts under .harbor/", async () => {
@@ -239,6 +240,25 @@ describe("the workbench's Benchmarks", () => {
       await writeManifest(path.join(dir, "report-writing-v1"), { title: "Report writing" });
 
       expect((await list()).benchmarks.map((b) => b.id)).toEqual(["report-writing-v1"]);
+    });
+
+    it("carries the mark the task list gives, until a Benchmark is scored, added or removed", async () => {
+      await writeSweBench(dir);
+      const now = async () => ((await wb.get("/tasks")).body as TasksResponse).revision;
+      const scoreboard = path.join(dir, "swe-bench-v2", "scoreboard.yaml");
+      const changes: Array<() => Promise<unknown>> = [
+        () => fs.appendFile(scoreboard, "\n# another evaluation\n"),
+        () => writeManifest(path.join(dir, "report-writing-v1"), { title: "Report writing" }),
+        () => fs.rm(path.join(dir, "swe-bench-v2"), { recursive: true }),
+      ];
+
+      for (const change of changes) {
+        const { revision } = await list();
+        expect(revision).toEqual(expect.any(String));
+        expect(await now()).toBe(revision);
+        await change();
+        expect(await now()).not.toBe(revision);
+      }
     });
 
     it("a scoreboard's evaluations pass through as written: the Agent each tested, the model-written averages and the runs", async () => {

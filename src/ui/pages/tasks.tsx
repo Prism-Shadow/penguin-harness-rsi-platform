@@ -5,15 +5,17 @@
  * start time until it has one), where it stands, and Open chat.
  *
  * The workbench's handler keeps the records (`GET …/tasks`); where each conversation stands is read
- * from the Web App as the viewer (`GET /api/sessions/:id`): running (or compacting), waiting on an
- * approval, or done. A conversation the viewer cannot read — someone else's, or one deleted — is
+ * from the Web App as the viewer (`GET /api/sessions/:id`): running (compacting, or idle while
+ * background work it started goes on), waiting on an approval, or done. A conversation the viewer cannot read — someone else's, or one deleted — is
  * not listed. A task read as done is not asked about again while the page runs.
  *
  * The list is read every five seconds while the page can be seen, and not at all while it cannot —
  * the browser tab hidden, or the App Center window minimized (bridge.ts `pageShown`); it is read at
  * once when the tab shows again, within one interval when the window comes back, and when a task
- * starts. A task that has just finished is announced to the caller (`onSettled`), since what it
- * wrote — a new evaluation, a new Benchmark — is in the list the page shows.
+ * starts. Each read also says what the Benchmarks folder holds now (`revision`); when that is not
+ * what the list on screen was read from, the caller is told to read it again (`onStale`). A task's
+ * state would not do for that: one that finishes before its first read, or records its score after
+ * a pause, is never seen to finish.
  *
  * The confirmation a start shows lives here too: one line, Open chat, and a close.
  */
@@ -34,15 +36,15 @@ import { formatDateTime } from "../format";
 /** How often a task list is read while it is visible. */
 export const TASK_POLL_MS = 5000;
 
-const isLive = (state: TaskState) => state === "running" || state === "waiting";
-
 /** Where a conversation stands, from the Web App's view of it. */
 export function taskOf(record: TaskRecord, session: SessionView["session"]): WorkbenchTask {
   const pendingApprovals = session.pendingApprovalCount ?? 0;
   const state: TaskState =
     pendingApprovals > 0
       ? "waiting"
-      : session.status === "running" || session.status === "compacting"
+      : session.status === "running" ||
+          session.status === "compacting" ||
+          session.backgroundTasks !== undefined
         ? "running"
         : "done";
   const title =
@@ -76,38 +78,39 @@ export async function readTasks(
   return rows.filter((row): row is WorkbenchTask => row !== null);
 }
 
-/** The tasks on `benchmarkId` (every task when undefined), newest first; null until read. */
+/**
+ * The tasks on `benchmarkId` (every task when undefined), newest first; null until read.
+ * `revision` is what the Benchmarks on screen were read from; `onStale` reads them again.
+ */
 export function useTasks(
   benchmarkId: string | undefined,
-  onSettled?: () => void,
+  revision: string | undefined,
+  onStale: () => void,
 ): WorkbenchTask[] | null {
   const wb = useWorkbench();
   const [tasks, setTasks] = useState<WorkbenchTask[] | null>(null);
-  const settled = useRef(onSettled);
-  settled.current = onSettled;
+  const shown = useRef({ revision, onStale });
+  shown.current = { revision, onStale };
 
   useEffect(() => {
     let live = true;
     let timer: number | undefined;
     let seq = 0;
-    const states = new Map<string, TaskState>();
     const done = new Map<string, WorkbenchTask>();
     const read = () => {
       const ask = ++seq;
       wb.api
         .tasks(benchmarkId)
-        .then((res) => readTasks(wb.host, res.tasks, done))
+        .then((res) => {
+          const { revision: from, onStale: readAgain } = shown.current;
+          if (live && ask === seq && from !== undefined && res.revision !== undefined) {
+            if (res.revision !== from) readAgain();
+          }
+          return readTasks(wb.host, res.tasks, done);
+        })
         .then(
           (rows) => {
-            if (!live || ask !== seq) return;
-            let finished = false;
-            for (const task of rows) {
-              const before = states.get(task.sessionId);
-              if (before !== undefined && isLive(before) && !isLive(task.state)) finished = true;
-              states.set(task.sessionId, task.state);
-            }
-            setTasks(rows);
-            if (finished) settled.current?.();
+            if (live && ask === seq) setTasks(rows);
           },
           () => {
             // A failed read leaves the rows as they were; the next one tries again.

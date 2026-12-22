@@ -260,6 +260,8 @@ export function serveProject(server: FakeServer, fixture: ProjectFixture = {}): 
     Object.entries(fixture.skills ?? SKILLS).map(([id, names]) => [id, [...names]]),
   );
   const records = [...(fixture.tasks ?? [])];
+  // The folder's mark is its content: a test that changes `benchmarks` in place writes the folder.
+  const revisionOf = () => JSON.stringify(benchmarks);
   const sessions = { [newSessionId]: session({ sessionId: newSessionId }), ...fixture.sessions };
 
   server
@@ -268,13 +270,14 @@ export function serveProject(server: FakeServer, fixture: ProjectFixture = {}): 
     .on("GET", `${apiBase}/plugins`, plugins)
     .on("GET", `${project}/agents`, { agents })
     .on("GET", `${project}/models`, models)
-    .on("GET", `${handler}/benchmarks`, { benchmarks })
+    .on("GET", `${handler}/benchmarks`, () => json({ benchmarks, revision: revisionOf() }))
     .on("POST", `${handler}/prompt`, (request) => json(promptAnswer(request.body as PromptRequest)))
     .on("GET", `${handler}/tasks`, (request) => {
       const benchmarkId = request.query.get("benchmarkId");
       return json({
         tasks:
           benchmarkId === null ? records : records.filter((r) => r.benchmarkId === benchmarkId),
+        revision: revisionOf(),
       });
     })
     .on("POST", `${handler}/tasks`, (request) => {

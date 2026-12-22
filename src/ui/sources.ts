@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
   BenchmarkCasesResponse,
-  BenchmarkSummary,
+  BenchmarksResponse,
   MergedCase,
   WorkbenchBenchmarksResponse,
 } from "../api";
@@ -107,7 +107,7 @@ export function useBenchmarkSources(
   reloadKey: string,
 ): BenchmarksView {
   const sources = useMemo(() => [null, ...machineIds], [machineIds.join(",")]);
-  const { answers, out, failures } = useFanOut<{ benchmarks: BenchmarkSummary[]; dir?: string }>(
+  const { answers, out, failures } = useFanOut<BenchmarksResponse>(
     sources,
     async (machineId) => (await resolver.resolve(machineId)).list(),
     "",
@@ -131,6 +131,7 @@ export function useBenchmarkSources(
       listed: {
         benchmarks: mergeBenchmarks(answered),
         ...(here?.dir !== undefined ? { dir: here.dir } : {}),
+        ...(here?.revision !== undefined ? { revision: here.revision } : {}),
         ...(unreachable.length > 0 ? { unreachable } : {}),
         ...(pending.length > 0 ? { pending } : {}),
       },

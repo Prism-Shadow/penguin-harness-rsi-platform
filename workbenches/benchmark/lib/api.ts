@@ -80,6 +80,11 @@ export interface BenchmarksResponse {
   benchmarks: BenchmarkSummary[];
   /** The absolute folder the Benchmarks are in: this workbench's data folder. */
   dir?: string;
+  /**
+   * What the folder held when it was read, as an opaque mark: a `GET …/tasks` that carries another
+   * one says this list is out of date. Absent from a server that predates it.
+   */
+  revision?: string;
 }
 
 export type CaseMaterial = "statement" | "rubric";
@@ -323,4 +328,6 @@ export interface TaskRecordResponse {
 /** GET …/tasks[?benchmarkId=]: newest first. */
 export interface TasksResponse {
   tasks: TaskRecord[];
+  /** What the Benchmarks folder holds now (see BenchmarksResponse.revision). */
+  revision?: string;
 }

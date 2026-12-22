@@ -28,9 +28,11 @@
  *
  * Case and Evaluation averages are authoritative file values: validated, never recomputed.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  BENCHMARK_MANIFEST,
   BenchmarkManifestError,
   checkBenchmarkManifest,
   readBenchmarkManifest,
@@ -147,6 +149,16 @@ async function runningTrial(benchDir: string): Promise<string | null> {
   return null;
 }
 
+/** What tells one state of a file or folder from the next without reading it; "" when it is missing. */
+async function stampOf(p: string): Promise<string> {
+  try {
+    const stat = await fs.lstat(p, { bigint: true });
+    return `${stat.ino}:${stat.size}:${stat.mtimeNs}`;
+  } catch {
+    return "";
+  }
+}
+
 /** The manifest's origin as the API carries it: camelCase, like every other DTO field. */
 function originDto(origin: NonNullable<BenchmarkManifest["origin"]>): BenchmarkOrigin {
   return {
@@ -182,6 +194,26 @@ async function readStatementTitle(readme: string, fallback: string): Promise<str
 export class BenchmarkStore {
   /** `root`: the workbench's data folder, absolute. */
   constructor(private readonly root: string) {}
+
+  /**
+   * A mark that changes whenever what `list` answers may have: a Benchmark added, removed or
+   * replaced, its manifest or its scoreboard written, a case folder added. It reads no file, so
+   * the page can ask with every task read.
+   */
+  async revision(): Promise<string> {
+    const hash = createHash("sha256");
+    for (const entry of await entriesOf(this.root)) {
+      if (!entry.isDirectory()) continue;
+      const benchDir = path.join(this.root, entry.name);
+      const stamps = await Promise.all([
+        stampOf(benchDir),
+        stampOf(path.join(benchDir, BENCHMARK_MANIFEST)),
+        stampOf(path.join(benchDir, SCOREBOARD_FILE)),
+      ]);
+      hash.update(JSON.stringify([entry.name, ...stamps]));
+    }
+    return hash.digest("hex").slice(0, 16);
+  }
 
   async list(): Promise<BenchmarksResponse> {
     const dir = this.root;

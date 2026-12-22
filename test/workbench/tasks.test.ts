@@ -75,7 +75,7 @@ describe("the tasks the page started", () => {
       const createdAt = Date.parse(task.createdAt);
       expect(createdAt).toBeGreaterThanOrEqual(before);
       expect(createdAt).toBeLessThanOrEqual(Date.now());
-      expect((await wb.get("/tasks")).body).toEqual({ tasks: [task] });
+      expect((await wb.get("/tasks")).body).toMatchObject({ tasks: [task] });
     });
 
     it("lists the newest first, and only a Benchmark's when one is named", async () => {

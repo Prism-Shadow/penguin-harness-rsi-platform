@@ -50,6 +50,8 @@ export interface WorkbenchBenchmarksResponse {
   benchmarks: MergedBenchmark[];
   /** This workbench's Benchmark folder, once this server has answered. */
   dir?: string;
+  /** The mark of this server's answer (`BenchmarksResponse.revision`). */
+  revision?: string;
   /** Machines that gave no answer; their copies are missing. */
   unreachable?: string[];
   /** Machines asked whose answer has not landed yet; their copies join when it does. */

@@ -181,7 +181,7 @@ export function DetailPage({
   const s = useStrings();
   const wb = useWorkbench();
   const [using, setUsing] = useState(false);
-  const tasks = useTasks(benchmarkId, onChanged);
+  const tasks = useTasks(benchmarkId, listed?.revision, onChanged);
   const benchmark: MergedBenchmark | null =
     listed?.benchmarks.find((b) => b.id === benchmarkId) ?? null;
   // Not found only once no machine is still being read: a copy only a machine holds joins late.
