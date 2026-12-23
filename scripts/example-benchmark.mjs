@@ -23,16 +23,68 @@ export const EXAMPLE_BENCHMARK_MANIFEST = {
   id: EXAMPLE_BENCHMARK_ID,
   title: "Example Benchmark",
   description:
-    "A built-in example benchmark so the evaluation charts have data out of the box. " +
-    "Replace it with your own.",
-  descriptionZh: "内置的示例 Benchmark，让评估图表开箱就有数据。换成你自己的吧。",
-  version: "2026.10.12.1",
+    "A built-in example: two small tasks, and sample evaluations so the charts have data out of " +
+    "the box. The files its tasks use are invented. Replace it with your own.",
+  descriptionZh:
+    "内置的示例 Benchmark：两道小题，外加几条示例评估，让图表开箱就有数据。题目用到的文件均为虚构。换成你自己的吧。",
+  version: "2026.12.23.1",
   status: "published",
   runs: 2,
   origin: { kind: "builtin" },
 };
 
-/** Two sample cases: statement and scoring rubric (in English, 3-5 lines each). */
+/**
+ * The notes CASE-001 summarizes: the harness's own example of the same task has them
+ * (examples/self-improving-agent/self-improve.ts, Apache-2.0). The project they describe is invented.
+ */
+const NOTES = `Project Aurora — Internal Notes
+
+Aurora is a real-time analytics platform launched in Q1 2026. At peak it ingests roughly
+2 million events per second through a Kafka-based pipeline. The core query engine was rewritten
+in Rust after the original Go version could not keep p99 latency under control; the rewrite cut
+p99 from 800ms to 120ms.
+
+The production deployment is single-region with no failover; a multi-region rollout is scheduled
+for Q3 2026. Storage is the largest cost line at about $48,000/month, driven by a 90-day
+hot-retention policy; cutting retention to 30 days would reduce storage cost by roughly 55%.
+`;
+
+/**
+ * The table CASE-002 cleans, every person invented: mixed-case emails, two rows without one and
+ * two rows given twice. No two rows differ in the email's case alone, so every order of the three
+ * steps the statement asks for ends in the same rows (USERS_CLEAN).
+ */
+const USERS = `id,name,email,signup_date
+1,Mara Ellison,MARA.ELLISON@example.com,2026-01-08
+2,Tomas Reyes,tomas.reyes@example.com,2026-01-11
+3,Ingrid Solheim,Ingrid.Solheim@Example.com,2026-01-19
+4,Kofi Boateng,,2026-01-23
+2,Tomas Reyes,tomas.reyes@example.com,2026-01-11
+5,Lena Fischer,lena.fischer@example.com,2026-02-02
+6,Noor Haddad,NOOR.HADDAD@EXAMPLE.COM,2026-02-06
+7,Pedro Amaral,pedro.amaral@example.com,2026-02-14
+6,Noor Haddad,NOOR.HADDAD@EXAMPLE.COM,2026-02-06
+8,Yuki Tanabe,,2026-02-20
+9,Clara Whitmore,Clara.Whitmore@example.com,2026-03-01
+10,Ivan Petrov,ivan.petrov@example.com,2026-03-05
+`;
+
+const USERS_CLEAN = `id,name,email,signup_date
+1,Mara Ellison,mara.ellison@example.com,2026-01-08
+2,Tomas Reyes,tomas.reyes@example.com,2026-01-11
+3,Ingrid Solheim,ingrid.solheim@example.com,2026-01-19
+5,Lena Fischer,lena.fischer@example.com,2026-02-02
+6,Noor Haddad,noor.haddad@example.com,2026-02-06
+7,Pedro Amaral,pedro.amaral@example.com,2026-02-14
+9,Clara Whitmore,clara.whitmore@example.com,2026-03-01
+10,Ivan Petrov,ivan.petrov@example.com,2026-03-05
+`;
+
+/**
+ * Two sample cases: statement and scoring rubric (in English, 3-5 lines each), and the files that
+ * go beside them. What is under `statement/` lands in the tested Agent's workspace; what is under
+ * `rubric/` it never sees.
+ */
 export const EXAMPLE_CASES = [
   {
     id: "CASE-001-file-summary",
@@ -50,6 +102,7 @@ Keep the whole summary under 150 words.
 - 20 pts: The overview paragraph is coherent and at most 3 sentences.
 Award partial credit per item; the case score is the sum.
 `,
+    files: { "statement/notes.txt": NOTES },
   },
   {
     id: "CASE-002-data-cleanup",
@@ -67,7 +120,12 @@ Do not change the column order.
 - 40 pts: Emails are lowercased, empty-email rows removed, duplicates dropped (first kept).
 - 20 pts: No unrelated rows or columns were modified.
 Award partial credit per item; the case score is the sum.
+
+\`users_clean.csv\` beside this rubric holds the expected rows. Compare the two files as parsed CSV:
+quoting, line endings and a final newline do not matter, and neither does the order of the rows,
+which the task does not ask to keep.
 `,
+    files: { "statement/users.csv": USERS, "rubric/users_clean.csv": USERS_CLEAN },
   },
 ];
 

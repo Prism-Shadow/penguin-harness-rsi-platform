@@ -2,6 +2,20 @@
 
 Each release's section is the GitHub release's notes. Versions follow semver; the harness pins one exact version.
 
+## [Unreleased]
+
+### Example Benchmark
+
+- Its two tasks now come with the files they name, `notes.txt` and `users.csv`, so an Agent that is evaluated on it gets a real score. Before, the files were missing and an honest Agent scored 0. Both files are invented, and the description says so.
+- The CSV task's rubric holds the expected rows. Any order of the steps, any order of the rows and any way of writing the CSV is accepted.
+- An Agent that already has the Example sees an update icon on its card. Applying it replaces the copy and its evaluation records, as with any seed.
+- The seeds and the workbench are at `2026.12.23.1`.
+
+- 示例 Benchmark 的两道题现在都附带题目里提到的文件（`notes.txt` 和 `users.csv`），评估后能得到真实评分。此前缺少这两个文件，如实作答的 Agent 只能得 0 分。两个文件均为虚构，说明中已注明。
+- CSV 题的评分标准附有正确结果；步骤顺序、行的顺序和 CSV 的书写方式都不影响得分。
+- 已有示例的 Agent 会在卡片上看到更新图标；与其他种子一样，更新会替换这份副本及其评估记录。
+- 种子与工作台版本为 `2026.12.23.1`。
+
 ## [0.2.2] — 2026-12-23
 
 ### Self-Evolution Workbench
