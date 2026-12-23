@@ -14,9 +14,12 @@
  * - Open chat asks the host to take the viewer to `/chat/<sessionId>`; a host that minimizes the
  *   window takes it from there, and when nothing hides the page a moment later (an older host),
  *   the page sends the whole tab there itself.
- * - A task row shows the kind, its conversation's title and where it stands — running (compacting
- *   too), waiting on an approval, or done; a conversation the viewer cannot read is not listed, a
- *   finished one is not read again, and one that finishes has the Benchmarks read again.
+ * - A task row shows the kind, its conversation's title and where it stands — running (compacting,
+ *   or idle with background work still going, too), waiting on an approval, or done; a conversation
+ *   the viewer cannot read is not listed, and a finished one is not read again.
+ * - A score recorded while a Benchmark's page is open appears on it, whether or not the page ever
+ *   saw the task that recorded it running; while nothing is recorded, the Benchmarks are not read
+ *   again.
  * - A Benchmark's task list is read every five seconds while the document is visible, not at all
  *   while it is hidden, and at once when it shows again; nor while the frame is hidden (a minimized
  *   App Center window), and again once it is shown.
@@ -36,6 +39,7 @@ import {
   benchmark,
   button,
   click,
+  evaluation,
   fakeHost,
   field,
   json,
@@ -275,6 +279,7 @@ describe("a task list", () => {
       tasks: [
         onSecA("s-run"),
         onSecA("s-compact", "optimize"),
+        onSecA("s-pause"),
         onSecA("s-wait"),
         onSecA("s-done", "ask"),
         onSecA("s-gone"),
@@ -282,6 +287,12 @@ describe("a task list", () => {
       sessions: {
         "s-run": session({ sessionId: "s-run", title: "Evaluate the ticket agent" }),
         "s-compact": session({ sessionId: "s-compact", title: "Improve", status: "compacting" }),
+        "s-pause": session({
+          sessionId: "s-pause",
+          title: "Cases in the background",
+          status: "idle",
+          backgroundTasks: { processes: 1, subagents: 0 },
+        }),
         "s-wait": session({ sessionId: "s-wait", title: "Needs a yes", pendingApprovalCount: 1 }),
         "s-done": session({ sessionId: "s-done", title: "Why so low", status: "idle" }),
         "s-gone": apiError(403, "forbidden"),
@@ -289,11 +300,12 @@ describe("a task list", () => {
     });
     await waitFor(() => taskRows(zh.tasks.title).length > 0, "the task rows");
 
-    expect(taskRows(zh.tasks.title)).toHaveLength(4);
+    expect(taskRows(zh.tasks.title)).toHaveLength(5);
     expect(rowOf("Evaluate the ticket agent").textContent).toContain(zh.tasks.kinds.evaluate);
     expect(rowOf("Evaluate the ticket agent").textContent).toContain(zh.tasks.states.running);
     expect(rowOf("Improve").textContent).toContain(zh.tasks.kinds.optimize);
     expect(rowOf("Improve").textContent).toContain(zh.tasks.states.running);
+    expect(rowOf("Cases in the background").textContent).toContain(zh.tasks.states.running);
     expect(rowOf("Needs a yes").textContent).toContain(zh.tasks.states.waiting);
     expect(rowOf("Why so low").textContent).toContain(zh.tasks.kinds.ask);
     expect(rowOf("Why so low").textContent).toContain(zh.tasks.states.done);
@@ -319,26 +331,62 @@ describe("a task list", () => {
     expect(shows("Finished")).toBe(true);
   });
 
-  it("reads the Benchmarks again when a task it lists finishes", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { server } = await openBenchmark({
-      tasks: [onSecA("s-run")],
-      sessions: { "s-run": session({ sessionId: "s-run", title: "Evaluate" }) },
-    });
-    await waitFor(() => shows("Evaluate"), "the task row");
-    const reads = server.seen("GET", BENCHMARKS).length;
+  describe("beside a score recorded while the page is open", () => {
+    const POLL = 5000;
+    const elapse = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    const scoreShown = () => shows("91.5");
 
-    server.on(
-      "GET",
-      "/api/sessions/s-run",
-      json({ session: session({ sessionId: "s-run", title: "Evaluate", status: "idle" }) }),
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
+    /** An open Sec A with one evaluate task at `status`, and what records a score of 91.5 on it. */
+    async function openWithTask(status: string) {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const benchmarks = [benchmark()];
+      const { server } = await openBenchmark({
+        benchmarks,
+        tasks: [onSecA("s-1")],
+        sessions: { "s-1": session({ sessionId: "s-1", title: "Evaluate", status }) },
+      });
+      await waitFor(() => shows("Evaluate"), "the task row");
+      expect(scoreShown()).toBe(false);
+      return {
+        server,
+        recordScore: () => {
+          benchmarks[0] = benchmark({ evaluations: [evaluation({ score: 91.5 })] });
+        },
+      };
+    }
+
+    it("shows it when the task was seen running and has finished", async () => {
+      const { server, recordScore } = await openWithTask("running");
+
+      recordScore();
+      server.on("GET", "/api/sessions/s-1", {
+        session: session({ sessionId: "s-1", title: "Evaluate", status: "idle" }),
+      });
+      await elapse(POLL);
+
+      await waitFor(scoreShown, "the new score");
     });
 
-    await waitFor(() => server.seen("GET", BENCHMARKS).length > reads, "the list read again");
-    expect(rowOf("Evaluate").textContent).toContain(zh.tasks.states.done);
+    it("shows it when the task read as done from its first read on", async () => {
+      const { recordScore } = await openWithTask("idle");
+
+      recordScore();
+      await elapse(POLL);
+
+      await waitFor(scoreShown, "the new score");
+    });
+
+    it("does not read the Benchmarks again while nothing is recorded", async () => {
+      const { server } = await openWithTask("idle");
+      const reads = server.seen("GET", BENCHMARKS).length;
+
+      await elapse(3 * POLL);
+
+      expect(server.seen("GET", BENCHMARKS)).toHaveLength(reads);
+    });
   });
 
   it("is read every five seconds only while the document is visible", async () => {

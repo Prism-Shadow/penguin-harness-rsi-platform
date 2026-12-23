@@ -253,6 +253,8 @@ export interface SessionView {
     status: string;
     title?: string;
     pendingApprovalCount?: number;
+    /** Commands and subagents it runs in the background; absent when there are none. */
+    backgroundTasks?: { processes: number; subagents: number };
   };
 }
 

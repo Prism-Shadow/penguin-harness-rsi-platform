@@ -2,6 +2,17 @@
 
 Each release's section is the GitHub release's notes. Versions follow semver; the harness pins one exact version.
 
+## [0.2.2] — 2026-12-23
+
+### Self-Evolution Workbench
+
+- A score recorded while a Benchmark's page or the list is open now always appears there, within five seconds. The page read the Benchmarks again only when it had itself seen a task running and then done, so it missed a run that finished before the page's first read, and one that recorded its score after a pause. `GET …/benchmarks` and `GET …/tasks` now both carry `revision`, a mark of what the Benchmarks folder holds, and the page reads the list again when the two differ.
+- A task whose conversation is idle while its background commands or subagents still work reads as running, not done.
+- The workbench is at `2026.12.22.1`.
+
+- 页面打开期间记下的评分现在总会在五秒内出现。此前页面只在自己看到任务从「进行中」变为「已完成」时才重新读取，因此会漏掉首次读取前就已结束的任务，以及停顿之后才写入评分的任务。`GET …/benchmarks` 与 `GET …/tasks` 现都带 `revision`（Benchmark 目录内容的标记），两者不同时页面重新读取列表。
+- 对话空闲但后台命令或子 Agent 仍在工作时，任务显示为进行中，不再显示为已完成。
+
 ## [0.2.1] — 2026-11-29
 
 ### Self-Evolution Workbench

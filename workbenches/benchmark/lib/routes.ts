@@ -312,12 +312,13 @@ export function benchmarkRoutes(
     return { status: 201, body: { task } satisfies TaskRecordResponse };
   };
 
-  const listTasks = (req: WorkbenchRequest): WorkbenchResponse => {
+  const listTasks = async (req: WorkbenchRequest): Promise<WorkbenchResponse> => {
     const benchmarkId = req.query.benchmarkId;
     if (benchmarkId !== undefined && !isValidId(benchmarkId)) {
       throw badRequest('benchmarkId may only contain letters, digits, "_" and "-".');
     }
-    return { body: { tasks: tasks.list(benchmarkId) } satisfies TasksResponse };
+    const revision = await store.revision();
+    return { body: { tasks: tasks.list(benchmarkId), revision } satisfies TasksResponse };
   };
 
   const route = async (req: WorkbenchRequest): Promise<WorkbenchResponse> => {
@@ -335,9 +336,16 @@ export function benchmarkRoutes(
     if (head === "benchmarks") {
       if (id === undefined) {
         if (method === "GET") {
+          // Marked before the read: a write that lands during it leaves an older mark, so the page
+          // asks again.
+          const revision = await store.revision();
           const listed = await store.list();
           return {
-            body: { ...listed, benchmarks: await deps.seedUpdates.mark(listed.benchmarks) },
+            body: {
+              ...listed,
+              benchmarks: await deps.seedUpdates.mark(listed.benchmarks),
+              revision,
+            },
           };
         }
         if (method === "POST") return createBenchmark(req);
