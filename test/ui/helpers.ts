@@ -152,6 +152,11 @@ export class FakeServer {
         body: typeof raw === "string" ? (JSON.parse(raw) as unknown) : (raw ?? undefined),
       };
       this.requests.push(request);
+      // The host's guard on writes: a body in any other type never reaches a route.
+      const type = new Headers(init?.headers).get("Content-Type");
+      if (raw !== undefined && !["application/json", "application/octet-stream"].includes(type!)) {
+        return apiError(415, "unsupported_media_type");
+      }
       const answer = this.#answers.get(`${method} ${url.pathname}`);
       return answer !== undefined ? answer(request) : apiError(404, "not_found");
     });

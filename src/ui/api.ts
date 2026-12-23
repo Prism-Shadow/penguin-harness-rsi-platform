@@ -57,13 +57,16 @@ export class ApiError extends Error {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** One request with the viewer's cookie; `network_error` when it never reached the server. */
+/** One request with the viewer's cookie, bytes as the one binary type the host takes a write in; `network_error` when it never reached the server. */
 async function ask(method: string, url: string, body?: unknown): Promise<Response> {
   const sent =
     body === undefined
       ? {}
       : body instanceof Uint8Array
-        ? { headers: { "Content-Type": "application/zip" }, body: body as Uint8Array<ArrayBuffer> }
+        ? {
+            headers: { "Content-Type": "application/octet-stream" },
+            body: body as Uint8Array<ArrayBuffer>,
+          }
         : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   try {
     return await fetch(url, { method, credentials: "same-origin", ...sent });
