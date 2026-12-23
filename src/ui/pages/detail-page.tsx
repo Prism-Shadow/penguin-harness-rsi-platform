@@ -1,7 +1,7 @@
 /**
  * One Benchmark's own page (`/<benchmarkId>`): its title with the directory its files live in and
  * the version they are at, the Use entry point, the detail itself — chart, evaluation table,
- * case browser — and the tasks started on it, with the copies Optimize made above it all. The back button is the way out. An id that no longer
+ * case browser — and the tasks started on it, with the copies Optimize made above the cases. The back button is the way out. An id that no longer
  * resolves — a deleted Benchmark or a stale link — says so in place of the detail. A Benchmark that
  * is not published keeps the path but drops Use, and shows the building, creation-failed or
  * broken-manifest notice in place of the detail.
@@ -212,7 +212,20 @@ export function DetailPage({
       />
     );
   } else {
-    body = <BenchmarkDetail key={benchmark.id} benchmark={benchmark} />;
+    body = (
+      <BenchmarkDetail
+        key={benchmark.id}
+        benchmark={benchmark}
+        copies={
+          <CopiesSection
+            benchmarkId={benchmark.id}
+            copies={copies}
+            tasks={tasks}
+            evaluations={benchmark.evaluations}
+          />
+        }
+      />
+    );
   }
 
   return (
@@ -253,15 +266,6 @@ export function DetailPage({
       />
       <StartedNotice />
       <MachinesNotice listed={listed} />
-      {benchmark !== null && !masked && (
-        <CopiesSection
-          benchmarkId={benchmark.id}
-          copies={copies}
-          tasks={tasks}
-          evaluations={benchmark.evaluations}
-          className="mb-5"
-        />
-      )}
       {body}
       <TasksSection title={s.tasks.title} tasks={tasks} className="mt-6" />
 

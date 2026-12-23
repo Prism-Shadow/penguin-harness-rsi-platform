@@ -15,6 +15,7 @@
  * - When the person uses the copy in the original, the original gets its instructions, settings and
  *   Skills under its own name and description, keeps its memories, and moves to a later version;
  *   the page says so and where the backup is.
+ * - When the original is optimized again after that, the form asks for a score of its new version.
  * - A copy still being optimized, one that changed nothing and a viewer who may not replace an
  *   agent each get told so; an original changed since the copy was made is pointed out first.
  */
@@ -277,6 +278,24 @@ describe("the copy on the Benchmark's page", () => {
       () => text(taskRows(zh.copies.title)[0]!).includes(zh.copies.usedIn("Helper", 5, "").trim()),
       "the row saying so",
     );
+    await click(button(zh.common.close));
+    await compare();
+    await waitFor(() => shows(zh.copies.alreadyUsed("Helper")), "nothing left to use");
+  });
+
+  it("asks for a fresh evaluation before the original, now at another version, is optimized again", async () => {
+    await openWithCopy();
+    await compare();
+    await waitFor(() => hasButton(USE), "the step");
+    await click(button(USE));
+    await waitFor(() => shows(zh.copies.done("Helper", 5)), "the confirmation");
+    await click(button(zh.common.close));
+
+    await click(button(zh.benchmark.use));
+    await click(button(zh.benchmark.optimize));
+
+    expect(field(zh.benchmark.testedAgent).textContent).toContain("Helper");
+    expect(shows(zh.benchmark.outdatedBaseline("Helper", 5))).toBe(true);
   });
 
   it("points out that the original changed since, and moves it past its own version", async () => {

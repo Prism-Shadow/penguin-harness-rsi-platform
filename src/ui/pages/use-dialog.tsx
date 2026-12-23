@@ -118,24 +118,32 @@ export function UseDialog({
   const [changesPick, setChangesPick] = useState<"copy" | "self" | null>(null);
   const onCopy = (changesPick ?? (madeAs === null ? "copy" : "self")) === "copy";
   const copy = nextCopy(testAgentId, new Set(wb.agents.map((a) => a.agentId)));
-  const testVersion = wb.agents.find((a) => a.agentId === testAgentId)?.version ?? 1;
+  const versionOf = (agentId: string) => wb.agents.find((a) => a.agentId === agentId)?.version;
+  const testVersion = versionOf(testAgentId) ?? 1;
   const original = onCopy
     ? { agentId: testAgentId, version: testVersion }
     : madeAs !== null
       ? { agentId: madeAs.original.agentId, version: madeAs.original.version }
       : null;
-  const scoreOf = (agentId: string) =>
+  /** The newest score on the tested model of an agent, or of one version of it. */
+  const scoreOf = (agentId: string, version?: number) =>
     testModel === null
       ? null
       : latestScoreOfAgent(
-          benchmark.evaluations.filter((e) => sameModel(e, testModel)),
+          benchmark.evaluations.filter(
+            (e) =>
+              sameModel(e, testModel) &&
+              (version === undefined || String(e.version) === String(version)),
+          ),
           agentId,
         );
+  // The optimizer takes only a score of the version it starts from.
   const baseline =
-    scoreOf(testAgentId) ??
+    scoreOf(testAgentId, versionOf(testAgentId)) ??
     (madeAs !== null && !onCopy && madeAs.original.version === testVersion
-      ? scoreOf(madeAs.original.agentId)
+      ? scoreOf(madeAs.original.agentId, testVersion)
       : null);
+  const outdated = baseline === null && scoreOf(testAgentId) !== null;
   const defaultTarget = defaultTargetScore(baseline?.score ?? null);
   const [evaluatorId, setEvaluatorId] = useState<string | null>(wb.defaultAgentId);
   const [optimizerId, setOptimizerId] = useState<string | null>(wb.defaultAgentId);
@@ -379,7 +387,9 @@ export function UseDialog({
                 <p className="text-sm text-fg-muted">{s.benchmark.optimizeDescription}</p>
                 {baseline === null ? (
                   <NoticeStrip tone="attention" className="rounded-md border px-3 py-2 text-xs">
-                    {s.benchmark.noBaseline}
+                    {outdated
+                      ? s.benchmark.outdatedBaseline(wb.agentName(testAgentId), testVersion)
+                      : s.benchmark.noBaseline}
                   </NoticeStrip>
                 ) : (
                   <p className="text-xs text-fg-muted">
@@ -395,7 +405,13 @@ export function UseDialog({
               {testedAgentSelect(s.benchmark.testedAgentHint)}
               <Select
                 label={s.copies.changesField}
-                hint={onCopy ? s.copies.changesCopyHint : s.copies.changesSelfHint}
+                hint={
+                  onCopy
+                    ? s.copies.changesCopyHint
+                    : madeAs !== null
+                      ? s.copies.changesMadeCopyHint(wb.agentName(madeAs.original.agentId))
+                      : s.copies.changesSelfHint
+                }
                 value={onCopy ? "copy" : "self"}
                 onChange={(e) => setChangesPick(e.target.value === "copy" ? "copy" : "self")}
               >
@@ -423,6 +439,7 @@ export function UseDialog({
                 sessionModel,
                 setSessionModel,
               )}
+              <ApprovalModeSelect value={approvalMode} onChange={setApprovalMode} />
             </div>
             {missingSkillStrip(
               lacksSkill(skillsOf.optimizer, optimizerSkill),
@@ -470,7 +487,6 @@ export function UseDialog({
                 </>
               )}
             </div>
-            <ApprovalModeSelect value={approvalMode} onChange={setApprovalMode} />
             <Textarea
               label={s.benchmark.focusField}
               placeholder={s.benchmark.focusPlaceholder}

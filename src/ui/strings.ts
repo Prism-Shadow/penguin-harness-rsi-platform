@@ -238,6 +238,8 @@ export const zh = {
     changesCopyHint:
       "原智能体保持不变；结束后在本页对比，再决定是否用回。副本没有原智能体的密钥、应用与定时任务",
     changesSelfHint: "被接受的版本立即用于它之后的所有对话",
+    changesMadeCopyHint: (original: string): string =>
+      `它是 ${original} 的副本，继续优化不会改动 ${original}`,
     copyName: (name: string, n: number): string => `${name}（优化副本${n === 1 ? "" : ` ${n}`}）`,
     copyDescription: (name: string, version: number): string =>
       `为优化而从「${name}」v${version} 建立的副本`,
@@ -253,6 +255,7 @@ export const zh = {
     kinds: { added: "新增", removed: "删除", changed: "修改" },
     notText: "不是文本文件，无法显示改动。",
     noChanges: (name: string): string => `与 ${name} 没有差异：没有候选版本的分数更高。`,
+    alreadyUsed: (name: string): string => `${name} 已有这些改动，两者没有差异。`,
     noChangesYet: "优化仍在进行，目前还没有差异。",
     stillRunning: "优化仍在进行，下面是目前的差异；结束后才能用回。",
     whatUseDoes: (name: string): string =>
@@ -509,6 +512,8 @@ export const zh = {
     focusPlaceholder: "例如：重点优化引用规范与格式合规，不要改动写作风格",
     noBaseline:
       "所选被测智能体在这套 Benchmark 上还没有这个模型的基线分。优化需要一条完整的基线评估作为比较起点——先到「评估」用同一个模型跑一次完整评测取得基线。",
+    outdatedBaseline: (name: string, version: number): string =>
+      `${name} 现在是 v${version}，这个版本还没有这个模型的分数，之前的分数属于更早的版本。先到「评估」用同一个模型评估一次。`,
     baselineLine: (score: string, target: number): string => `当前基线 ${score} · 目标 ${target}`,
     methodField: "方法",
     methodHint:
@@ -668,6 +673,8 @@ export const en: Strings = {
     changesCopyHint:
       "The original stays as it is; compare the two on this page afterwards, then decide. The copy has none of the original's secrets, apps or schedules",
     changesSelfHint: "Every version it accepts applies to all of the agent's later chats at once",
+    changesMadeCopyHint: (original: string): string =>
+      `It is a copy of ${original}, which stays as it is`,
     copyName: (name: string, n: number): string => `${name} (optimized${n === 1 ? "" : ` ${n}`})`,
     copyDescription: (name: string, version: number): string =>
       `A copy of ${name} v${version}, made to be optimized`,
@@ -683,6 +690,7 @@ export const en: Strings = {
     kinds: { added: "Added", removed: "Removed", changed: "Changed" },
     notText: "Not a text file, so its changes cannot be shown.",
     noChanges: (name: string): string => `No difference from ${name}: no candidate scored higher.`,
+    alreadyUsed: (name: string): string => `${name} already has these changes.`,
     noChangesYet: "The optimization is still running and has changed nothing yet.",
     stillRunning:
       "The optimization is still running. These are the changes so far; you can use them once it is done.",
@@ -961,6 +969,8 @@ export const en: Strings = {
       "e.g. Focus on citation rules and format compliance; leave the writing style alone",
     noBaseline:
       "The selected tested agent has no baseline score on this model in this Benchmark yet. Optimization needs one complete baseline evaluation to compare against — take it on the Evaluate tab first, with the same model.",
+    outdatedBaseline: (name: string, version: number): string =>
+      `${name} is now v${version}, which has no score on this model yet; the earlier scores are of older versions. Evaluate it once on the Evaluate tab first, with the same model.`,
     baselineLine: (score: string, target: number): string =>
       `Current baseline ${score} · target ${target}`,
     methodField: "Method",

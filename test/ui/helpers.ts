@@ -282,7 +282,7 @@ export function serveProject(server: FakeServer, fixture: ProjectFixture = {}): 
   const copies = [...(fixture.copies ?? [])];
   const states = fixture.states ?? {};
   const owned = fixture.isOwner ?? true;
-  const listedAgents = [...agents];
+  const listedAgents = agents.map((agent) => ({ ...agent }));
   const notOwner = () => apiError(403, "owner_required");
   // The folder's mark is its content: a test that changes `benchmarks` in place writes the folder.
   const revisionOf = () => JSON.stringify(benchmarks);
@@ -346,6 +346,8 @@ export function serveProject(server: FakeServer, fixture: ProjectFixture = {}): 
       if (!held) {
         listedAgents.push({ agentId, name, version });
         serveArchive(agentId);
+      } else {
+        listedAgents.find((a) => a.agentId === agentId)!.version = version;
       }
       return json({ version, ...(held ? { backup: "import-backup-v1.tar.gz" } : {}) }, 201);
     })

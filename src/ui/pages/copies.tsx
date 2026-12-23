@@ -110,7 +110,7 @@ function Changes({ compared }: { compared: Comparison }) {
             {change.texts === null ? (
               <p className="text-xs text-fg-muted">{s.copies.notText}</p>
             ) : (
-              <div className="max-h-80 overflow-auto rounded-md border border-line text-xs">
+              <div className="max-h-80 overflow-auto rounded-md border border-line text-xs text-fg">
                 <DiffViewer
                   before={change.texts.before}
                   after={change.texts.after}
@@ -231,7 +231,11 @@ function CompareDialog({
           <>
             {compared.changes.length === 0 ? (
               <p className="text-sm text-fg-muted">
-                {running ? s.copies.noChangesYet : s.copies.noChanges(name)}
+                {running
+                  ? s.copies.noChangesYet
+                  : copy.takenOver !== undefined
+                    ? s.copies.alreadyUsed(name)
+                    : s.copies.noChanges(name)}
               </p>
             ) : (
               <>
@@ -260,13 +264,11 @@ export function CopiesSection({
   copies,
   tasks,
   evaluations,
-  className = "",
 }: {
   benchmarkId: string;
   copies: readonly AgentCopy[];
   tasks: readonly WorkbenchTask[] | null;
   evaluations: readonly MergedEvaluation[];
-  className?: string;
 }) {
   const s = useStrings();
   const wb = useWorkbench();
@@ -279,7 +281,10 @@ export function CopiesSection({
     tasks?.some((t) => t.targetAgentId === copy.agentId && t.state !== "done") ?? false;
   const compared = shown.find((c) => c.agentId === comparing) ?? null;
   return (
-    <RuledSection title={s.copies.title} level={2} className={className}>
+    <section>
+      <p className="mb-1 border-b border-line pb-1 text-xs font-semibold text-fg-muted">
+        {s.copies.title}
+      </p>
       <ul aria-label={s.copies.title}>
         {shown.map((copy) => (
           <CopyRow
@@ -300,6 +305,6 @@ export function CopiesSection({
           onClose={() => setComparing(null)}
         />
       )}
-    </RuledSection>
+    </section>
   );
 }
