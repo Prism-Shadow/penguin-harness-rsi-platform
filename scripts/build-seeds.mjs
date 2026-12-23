@@ -55,7 +55,7 @@ export const PINNED_COMMIT = "b44bb87feba731a9e342a9054b2d8641f48e589c";
  * The seed set's version, a date version: move it on whenever the seeds change in any way, so a
  * data folder seeded at an earlier set is seeded again (with the ids it never had).
  */
-export const SEEDS_VERSION = "2026.11.29.1";
+export const SEEDS_VERSION = "2026.12.23.1";
 
 /** The packages of the pinned commit that are built in: PenguinHarness Sec A–E and GDPEVO Essential. */
 export const BUILTIN =
@@ -101,6 +101,9 @@ async function writeExample(outDir) {
     ]) {
       await fs.mkdir(path.join(dir, c.id, part), { recursive: true });
       await fs.writeFile(path.join(dir, c.id, part, "README.md"), text, "utf8");
+    }
+    for (const [rel, text] of Object.entries(c.files)) {
+      await fs.writeFile(path.join(dir, c.id, rel), text, "utf8");
     }
   }
 }
