@@ -9,12 +9,14 @@ Each release's section is the GitHub release's notes. Versions follow semver; th
 - Optimize now changes a copy of the tested agent, not the agent itself. It used to rewrite the agent in place, so every accepted version applied at once to all of that agent's later chats. The form's new "Changes go to" field still offers the agent itself.
 - The copy is a normal agent of the Project, named after the original with "(optimized)". It takes the original's instructions, settings, Skills, hooks and memories, and starts from the original's score. It gets none of the original's secrets, apps or schedules.
 - A Benchmark's page lists the copies optimized on it, with the score before and after. Compare shows every changed file, and one button there uses the result in the original. The original keeps its name, description, memories, secrets, apps and schedules, and the harness backs up its present version first. Only the Project's owner can replace an agent.
+- The form counts only a score of the agent's present version as its baseline. When the version changed since, it asks for one evaluation first.
 - An Optimize task started earlier goes on as it was, and so do the task records.
 - The workbench is at `2026.12.23.2`.
 
 - 「优化」现在改的是被测智能体的副本，不再改它本身。此前每个被接受的版本都会立即影响该智能体之后的所有对话。表单新增「改动写入」，仍可选择智能体本身。
 - 副本是 Project 里的一个普通智能体，名称为原名称加「（优化副本）」。它带有原智能体的指令、设置、技能、钩子与记忆，并从原智能体的分数开始；不带密钥、应用与定时任务。
 - Benchmark 页面列出在它上面优化过的副本与前后分数。「对比」显示每个改动的文件，并可一步把结果用到原智能体。原智能体的名称、描述、记忆、密钥、应用与定时任务不变，之前的版本会先备份。只有 Project 的所有者可以替换智能体。
+- 表单只把智能体当前版本的分数当作基线；版本变过之后，会提示先评估一次。
 - 此前开始的优化照常进行，任务记录也不受影响。
 - 工作台版本为 `2026.12.23.2`。
 
