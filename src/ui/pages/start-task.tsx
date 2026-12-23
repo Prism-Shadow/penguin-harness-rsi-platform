@@ -14,11 +14,14 @@
  *      missing, nothing starts and the form offers Install, which installs the plugin that ships
  *      it on that Agent (`POST …/agents/:a/plugins`) — this plugin for the evaluation and design
  *      Skills, the method's toolkit for its optimizer — after which the person presses Start again;
- *   3. a new conversation on that Agent (`POST …/agents/:a/sessions`) with the form's approval
+ *   3. for an Optimize on a copy, the copy (../agent-copy.ts), and the prompt again when the copy is
+ *      not the one it named;
+ *   4. a new conversation on that Agent (`POST …/agents/:a/sessions`) with the form's approval
  *      mode and model;
- *   4. its first message (`POST /api/sessions/:id/tasks`): the prompt behind a `[use_skills]`
+ *   5. its first message (`POST /api/sessions/:id/tasks`): the prompt behind a `[use_skills]`
  *      block naming the Skills it preselects that the Agent has;
- *   5. the task recorded with the handler (`POST …/tasks`), so the page lists it.
+ *   6. the task recorded with the handler (`POST …/tasks`), so the page lists it.
+ *   A copy whose task did not start is deleted again (the owner may; for a member it stays).
  *   The task is then announced (the confirmation with Open chat) and the form closes; any refusal
  *   is said under the form.
  * - the examples that fill the form's text box, and the line naming who does the work.
@@ -33,8 +36,15 @@ import {
   Skeleton,
   Waiting,
 } from "@prismshadow/penguin-ui";
-import type { ApprovalMode, PromptRequest, WorkbenchTask, WorkbenchTaskRequest } from "../../api";
-import { APPROVAL_MODES } from "../api";
+import type {
+  AgentCopyOrigin,
+  ApprovalMode,
+  PromptRequest,
+  WorkbenchTask,
+  WorkbenchTaskRequest,
+} from "../../api";
+import { makeCopy } from "../agent-copy";
+import { APPROVAL_MODES, ApiError } from "../api";
 import { useStrings, useWorkbench } from "../context";
 import { DESIGN_SKILL, EVALUATION_SKILL, WORKBENCH_PLUGIN } from "../methods";
 import { FailureLine, errorText } from "./failure";
@@ -71,7 +81,13 @@ export function ApprovalModeSelect({
 
 /** The fields of a start form's request the handler builds the prompt from. */
 export function promptFields(body: WorkbenchTaskRequest): PromptRequest {
-  const { agentId: _agent, approvalMode: _mode, model: _model, ...prompt } = body;
+  const {
+    agentId: _agent,
+    approvalMode: _mode,
+    model: _model,
+    copyOf: _copyOf,
+    ...prompt
+  } = body as WorkbenchTaskRequest & { copyOf?: string };
   return prompt as PromptRequest;
 }
 
@@ -191,13 +207,36 @@ export function useStartTask(onStarted: (task: WorkbenchTask) => void): StartTas
     setError(null);
     setMissing(null);
     setInstalled(null);
+    /** The copy this Start made, until its conversation runs. */
+    let unused: string | null = null;
     try {
-      const built = await wb.api.prompt(promptFields(body));
+      let built = await wb.api.prompt(promptFields(body));
       const skills = await wb.skills.read(body.agentId);
       const lacking = built.required.find((skill) => !skills.includes(skill));
       if (lacking !== undefined) {
         setMissing({ agentId: body.agentId, skill: lacking, plugin: pluginFor(body, lacking) });
         return;
+      }
+      let copy: { agentId: string; original: AgentCopyOrigin } | null = null;
+      if (body.kind === "optimize" && body.copyOf !== undefined) {
+        const of = { agentId: body.copyOf, name: wb.agentName(body.copyOf) };
+        copy = await makeCopy(
+          wb.host,
+          of,
+          wb.agents.map((a) => a.agentId),
+          s.copies,
+        );
+        unused = copy.agentId;
+        const { agentId, version } = copy.original;
+        if (copy.agentId !== body.targetAgentId || version !== body.original?.version) {
+          built = await wb.api.prompt(
+            promptFields({
+              ...body,
+              targetAgentId: copy.agentId,
+              original: { agentId, version },
+            }),
+          );
+        }
       }
       const approvalMode = body.approvalMode ?? "allow-all";
       const { session } = await wb.host.createSession(body.agentId, {
@@ -210,12 +249,15 @@ export function useStartTask(onStarted: (task: WorkbenchTask) => void): StartTas
       );
       // A Session that healed into a new id on start is the same conversation.
       const { sessionId } = await wb.host.sendTask(session.sessionId, text);
+      unused = null;
       const request = {
         sessionId: sessionId || session.sessionId,
         kind: body.kind,
         ...("benchmarkId" in body ? { benchmarkId: body.benchmarkId } : {}),
         agentId: body.agentId,
         approvalMode,
+        ...(body.kind === "optimize" ? { targetAgentId: copy?.agentId ?? body.targetAgentId } : {}),
+        ...(copy !== null ? { copy: copy.original } : {}),
       };
       // The conversation runs whether or not the record lands; the list then misses it.
       const record = await wb.api.recordTask(request).then(
@@ -224,9 +266,13 @@ export function useStartTask(onStarted: (task: WorkbenchTask) => void): StartTas
       );
       const task: WorkbenchTask = { ...record, state: "running", pendingApprovals: 0 };
       wb.started(task);
+      if (copy !== null) wb.agentsChanged();
       onStarted(task);
     } catch (e) {
       setError(errorText(e, s));
+      // A message that may have arrived all the same keeps its copy.
+      const mayRun = e instanceof ApiError && e.code === "network_error";
+      if (unused !== null && !mayRun) await wb.host.deleteAgent(unused).catch(() => undefined);
     } finally {
       setBusy(false);
     }

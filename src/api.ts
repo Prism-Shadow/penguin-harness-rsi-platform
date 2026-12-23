@@ -75,6 +75,8 @@ export interface WorkbenchAgent {
   description?: string;
   /** The revision of its avatar picture, for the host's avatar route; absent when it has none. */
   avatarRev?: string;
+  /** The version its Agent State is at. */
+  version?: number;
 }
 
 /**
@@ -138,7 +140,14 @@ export interface StartFields {
 export type CreateTaskRequest = CreatePromptRequest & StartFields;
 export type ImportTaskRequest = ImportPromptRequest & StartFields;
 export type EvaluateTaskRequest = EvaluatePromptRequest & StartFields;
-export type OptimizeTaskRequest = OptimizePromptRequest & StartFields;
+export type OptimizeTaskRequest = OptimizePromptRequest &
+  StartFields & {
+    /**
+     * The Agent to copy first: `targetAgentId` and `original` are then what the copy is expected to
+     * be, and Start fills in what it became.
+     */
+    copyOf?: string;
+  };
 export type AskTaskRequest = AskPromptRequest & StartFields;
 
 /** A start form's request: what the handler builds the prompt from, and the start's own fields. */

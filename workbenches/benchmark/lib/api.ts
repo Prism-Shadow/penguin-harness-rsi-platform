@@ -217,6 +217,12 @@ export interface EvaluatePromptRequest extends PromptRequestBase {
   notes?: string;
 }
 
+/** An Agent at one version of its Agent State. */
+export interface AgentVersion {
+  agentId: string;
+  version: number;
+}
+
 /**
  * Use → Optimize, with the default loop (`method` is `default-rsi-toolkit`) or a paper's toolkit,
  * whose optimizer Skill is `skill`.
@@ -229,6 +235,8 @@ export interface OptimizePromptRequest extends PromptRequestBase {
   method: string;
   /** A paper's toolkit: the Skill that runs its loop. Ignored for the default loop. */
   skill?: string;
+  /** Set when `targetAgentId` is a copy made to be optimized: the Agent and version it copies. */
+  original?: AgentVersion;
   testedModel: ModelRef;
   /** The default loop: runs per case, round limit (1..100) and target score (1..100). */
   runs?: number;
@@ -312,6 +320,38 @@ export interface TaskRecordRequest {
   /** The Agent that carries it out. */
   agentId: string;
   approvalMode: ApprovalMode;
+  /** The Agent an optimize task changes; absent on tasks recorded before copies were made. */
+  targetAgentId?: string;
+  /** Set when the task made `targetAgentId`, as a copy of this Agent. */
+  copy?: AgentCopyOrigin;
+}
+
+/** What a copy was made from: the Agent, its version, and what its State held (`stateMark`). */
+export interface AgentCopyOrigin extends AgentVersion {
+  /** Tells later whether the original has changed since; nothing else is read from it. */
+  mark: string;
+}
+
+/** A copy the page made for Optimize, as the handler keeps it. */
+export interface AgentCopy {
+  /** The copy. */
+  agentId: string;
+  original: AgentCopyOrigin;
+  /** The Benchmarks it has been optimized on. */
+  benchmarkIds: string[];
+  createdAt: string;
+  /** When its State last went into the original, and the version that became. */
+  takenOver?: { at: string; version: number };
+}
+
+/** POST …/copies/:agentId/taken-over: the version the original has now. */
+export interface TakenOverRequest {
+  version: number;
+}
+
+/** POST …/copies/:agentId/taken-over. */
+export interface TakenOverResponse {
+  copy: AgentCopy;
 }
 
 /** One task the page started from this workbench, as the handler keeps it. */
@@ -328,6 +368,8 @@ export interface TaskRecordResponse {
 /** GET …/tasks[?benchmarkId=]: newest first. */
 export interface TasksResponse {
   tasks: TaskRecord[];
+  /** Every copy made for Optimize, whatever Benchmark was asked about; newest first. */
+  copies?: AgentCopy[];
   /** What the Benchmarks folder holds now (see BenchmarksResponse.revision). */
   revision?: string;
 }

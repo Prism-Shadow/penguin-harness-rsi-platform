@@ -7,13 +7,23 @@
  * page's to read (`GET /api/sessions/:id`), as the viewer: the handler knows no viewer, and a
  * conversation the viewer cannot read is the page's to leave out.
  *
+ * An optimize task may have made the Agent it changes, as a copy of another one. Which Agent is a
+ * copy of which is kept beside the tasks (`copies`), so it outlives the task that made it, with
+ * when the copy's State last went into the original.
+ *
  * Writes run one at a time, so two records sent at once both land. The newest `MAX_TASKS` are
  * kept; the state's other keys are left as they are.
  */
-import type { ApprovalMode, TaskRecord, TaskRecordRequest, WorkbenchTaskKind } from "./api.js";
+import type {
+  AgentCopy,
+  ApprovalMode,
+  TaskRecord,
+  TaskRecordRequest,
+  WorkbenchTaskKind,
+} from "./api.js";
 import { badRequest } from "./errors.js";
 import { isValidId } from "./format/ids.js";
-import { TASK_KINDS } from "./prompt-request.js";
+import { TASK_KINDS, agentVersionOf } from "./prompt-request.js";
 import { requireString } from "./validate.js";
 
 /** What the workbench's state document holds of these, as far as this module reads it. */
@@ -34,6 +44,11 @@ export const TASK_LIST_LIMIT = 50;
 /** How many records the state keeps; older ones are dropped as new ones arrive. */
 export const MAX_TASKS = 500;
 
+/** How many copies the state keeps. */
+export const MAX_COPIES = 200;
+/** A content mark (src/ui/agent-copy.ts `stateMark`). */
+const MARK = /^[0-9a-f]{1,64}$/;
+
 /** A Session id as the host mints them: no separators, no control characters. */
 const SESSION_ID = /^[A-Za-z0-9_.:-]{1,200}$/;
 
@@ -50,6 +65,42 @@ function isTaskRecord(v: unknown): v is TaskRecord {
     typeof r.createdAt === "string" &&
     (r.benchmarkId === undefined || typeof r.benchmarkId === "string")
   );
+}
+
+function isAgentCopy(v: unknown): v is AgentCopy {
+  const c = v as Partial<AgentCopy> | null;
+  return (
+    c !== null &&
+    typeof c === "object" &&
+    typeof c.agentId === "string" &&
+    typeof c.createdAt === "string" &&
+    Array.isArray(c.benchmarkIds) &&
+    typeof c.original?.agentId === "string" &&
+    typeof c.original.version === "number" &&
+    typeof c.original.mark === "string"
+  );
+}
+
+/** The Agent an optimize task changes, and what it was copied from when the task made it. */
+function parseTarget(
+  body: Record<string, unknown>,
+  kind: string,
+): Pick<TaskRecordRequest, "targetAgentId" | "copy"> {
+  if (body.targetAgentId === undefined || body.targetAgentId === null) {
+    if (body.copy !== undefined) throw badRequest("copy needs targetAgentId.");
+    return {};
+  }
+  if (kind !== "optimize") throw badRequest("Only an optimize task names a targetAgentId.");
+  const targetAgentId = requireString(body, "targetAgentId", { minLen: 1, maxLen: 100 });
+  if (!isValidId(targetAgentId)) {
+    throw badRequest('targetAgentId may only contain letters, digits, "_" and "-".');
+  }
+  if (body.copy === undefined || body.copy === null) return { targetAgentId };
+  const original = agentVersionOf(body.copy, "copy");
+  if (original.agentId === targetAgentId) throw badRequest("An Agent is not a copy of itself.");
+  const { mark } = body.copy as { mark?: unknown };
+  if (typeof mark !== "string" || !MARK.test(mark)) throw badRequest("copy.mark is not a mark.");
+  return { targetAgentId, copy: { ...original, mark } };
 }
 
 /** Reads a record request; anything out of shape is a 400 naming the field. */
@@ -83,7 +134,29 @@ export function parseTaskRecord(body: Record<string, unknown>): TaskRecordReques
     ...(benchmarkId !== undefined ? { benchmarkId } : {}),
     agentId,
     approvalMode: approvalMode as ApprovalMode,
+    ...parseTarget(body, kind),
   };
+}
+
+/**
+ * The copies after `task`: a copy it made joins them, in place of an earlier one of that id (the
+ * id is free again once that Agent is deleted); a known copy it changes gains its Benchmark.
+ */
+function withTask(copies: AgentCopy[], task: TaskRecord): AgentCopy[] {
+  const { targetAgentId, copy, benchmarkId } = task;
+  if (targetAgentId === undefined) return copies;
+  const on = benchmarkId !== undefined ? [benchmarkId] : [];
+  if (copy !== undefined) {
+    return [
+      ...copies.filter((c) => c.agentId !== targetAgentId),
+      { agentId: targetAgentId, original: copy, benchmarkIds: on, createdAt: task.createdAt },
+    ];
+  }
+  return copies.map((c) =>
+    c.agentId === targetAgentId
+      ? { ...c, benchmarkIds: [...new Set([...c.benchmarkIds, ...on])] }
+      : c,
+  );
 }
 
 export class TaskLog {
@@ -110,8 +183,41 @@ export class TaskLog {
     const record: TaskRecord = { ...request, createdAt: now.toISOString() };
     const write = this.pending.then(async () => {
       const tasks = [...this.records(), record].slice(-MAX_TASKS);
-      await this.host.setState({ ...this.state(), tasks });
+      const copies = withTask(this.copyRecords(), record);
+      await this.host.setState({
+        ...this.state(),
+        tasks,
+        ...(copies.length > 0 ? { copies: copies.slice(-MAX_COPIES) } : {}),
+      });
       return record;
+    });
+    this.pending = write.catch(() => undefined);
+    return write;
+  }
+
+  /** The copies in the state, oldest first. */
+  private copyRecords(): AgentCopy[] {
+    const copies = this.state().copies;
+    return Array.isArray(copies) ? copies.filter(isAgentCopy) : [];
+  }
+
+  /** Every copy, newest first. */
+  copies(): AgentCopy[] {
+    return this.copyRecords().reverse();
+  }
+
+  /** Records that `copyId`'s State went into the original, now at `version`; null for no copy. */
+  takeOver(copyId: string, version: number, now: Date = new Date()): Promise<AgentCopy | null> {
+    const write = this.pending.then(async () => {
+      const copies = this.copyRecords();
+      const held = copies.find((c) => c.agentId === copyId);
+      if (held === undefined) return null;
+      const taken: AgentCopy = { ...held, takenOver: { at: now.toISOString(), version } };
+      await this.host.setState({
+        ...this.state(),
+        copies: copies.map((c) => (c === held ? taken : c)),
+      });
+      return taken;
     });
     this.pending = write.catch(() => undefined);
     return write;

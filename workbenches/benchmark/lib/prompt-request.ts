@@ -7,9 +7,15 @@
  *
  * Anything out of shape is a 400 naming the field, as the start route of the server module
  * answered. A query carries strings only: the integer fields are read as integers, and the nested
- * ones (`testedModel`, `evaluation`, `case`) as JSON.
+ * ones (`testedModel`, `original`, `evaluation`, `case`) as JSON.
  */
-import type { AskCaseFacts, AskEvaluationFacts, ModelRef, WorkbenchTaskKind } from "./api.js";
+import type {
+  AgentVersion,
+  AskCaseFacts,
+  AskEvaluationFacts,
+  ModelRef,
+  WorkbenchTaskKind,
+} from "./api.js";
 import { isValidId } from "./format/ids.js";
 import { badRequest } from "./errors.js";
 import { DEFAULT_TOOLKIT_PLUGIN } from "./methods.js";
@@ -34,7 +40,7 @@ const MAX_FACT_RUNS = 1000;
 /** The integer fields, read from a query's text. */
 const INTEGER_FIELDS = ["runs", "roundLimit", "targetScore", "testRepetitions"] as const;
 /** The nested fields, which a query carries as JSON. */
-const JSON_FIELDS = ["testedModel", "evaluation", "case"] as const;
+const JSON_FIELDS = ["testedModel", "original", "evaluation", "case"] as const;
 
 /** A request as the body reads, before the handler looked anything up. */
 export type ParsedPrompt = { language: PromptLanguage } & (
@@ -55,6 +61,8 @@ export type ParsedPrompt = { language: PromptLanguage } & (
       method: string;
       /** The paper toolkit's Skill; null for the default loop, which names its own. */
       skill: string | null;
+      /** What the target is a copy of, when it is one. */
+      original?: AgentVersion;
       testedModel: ModelRef;
       runs?: number;
       roundLimit?: number;
@@ -121,6 +129,24 @@ function modelOf(raw: unknown, label: string): ModelRef {
       label: `${label}.modelId`,
     }),
   };
+}
+
+/** An Agent and the version of its State a request names. */
+export function agentVersionOf(raw: unknown, label: string): AgentVersion {
+  const named = asObject(raw, label);
+  const agentId = requireString(named, "agentId", {
+    minLen: 1,
+    maxLen: 100,
+    label: `${label}.agentId`,
+  });
+  if (!isValidId(agentId)) {
+    throw badRequest(`${label}.agentId may only contain letters, digits, "_" and "-".`);
+  }
+  const version = named.version;
+  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
+    throw badRequest(`${label}.version must be a positive integer.`);
+  }
+  return { agentId, version };
 }
 
 function shortString(obj: Record<string, unknown>, key: string, label: string): string {
@@ -245,6 +271,9 @@ export function parsePromptRequest(body: Record<string, unknown>): ParsedPrompt 
         method,
         // A paper's toolkit runs through the Skill the page read from its library entry.
         skill: isDefault ? null : requireId(body, "skill"),
+        ...(body.original !== undefined && body.original !== null
+          ? { original: agentVersionOf(body.original, "original") }
+          : {}),
         testedModel: modelOf(body.testedModel, "testedModel"),
         ...(runs !== undefined ? { runs } : {}),
         ...(roundLimit !== undefined ? { roundLimit } : {}),
@@ -304,6 +333,7 @@ export function specOf(
       return {
         kind: "optimize",
         method: { plugin: request.method, skill: request.skill ?? "" },
+        ...(request.original !== undefined ? { original: request.original } : {}),
         benchmarkId: request.benchmarkId,
         benchmarkDir: dir,
         targetAgentId: request.targetAgentId,

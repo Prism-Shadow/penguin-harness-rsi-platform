@@ -14,6 +14,8 @@
  * already on screen, formatted as the reader saw them.
  */
 
+import type { AgentVersion } from "./api.js";
+
 /** The facts an evaluation question carries; values arrive formatted as on screen. */
 export interface AskEvaluationTailParams {
   benchmarkId: string;
@@ -51,6 +53,8 @@ export interface EvaluateTailParams {
 export interface OptimizeTailParams extends EvaluateTailParams {
   roundLimit: number;
   targetScore: number;
+  /** What the target is a copy of, when it is one. */
+  original?: AgentVersion;
 }
 
 export interface RsiOptimizeTailParams {
@@ -61,6 +65,8 @@ export interface RsiOptimizeTailParams {
   testRepetitions: number;
   provider: string;
   modelId: string;
+  /** What the target is a copy of, when it is one. */
+  original?: AgentVersion;
 }
 
 /** What the pasted import source is, as far as the lead sentence cares. */
@@ -76,6 +82,26 @@ export interface PromptTable {
   importPromptLead: Record<ImportSourceKind, (source: string) => string>;
   importPromptTail: (benchmarksDir: string) => string;
 }
+
+/**
+ * What an optimizer has to know about a copy: it has no score of its own yet, and the original's
+ * at the same version is one of the same State. "" for an Agent that is no copy.
+ */
+const copyNoteEn = (p: { targetAgentId: string; original?: AgentVersion }): string =>
+  p.original === undefined
+    ? ""
+    : `The Test Agent \`${p.targetAgentId}\` is a copy of \`${p.original.agentId}\`, made for this optimization from version ${p.original.version}: the same Agent State under another name. ` +
+      `While it is still at version ${p.original.version} and has no evaluation of its own, the complete evaluation of \`${p.original.agentId}\` at version ${p.original.version} on this provider and model is its Formal Baseline; do not stop for a missing baseline then. ` +
+      `That evaluation's Test Traces are under \`<app_data_dir>/agents/${p.original.agentId}/traces\`. ` +
+      `Read \`${p.original.agentId}\` only for that and never change it: every change, snapshot and accepted evaluation belongs to \`${p.targetAgentId}\`.\n\n`;
+
+const copyNoteZh = (p: { targetAgentId: string; original?: AgentVersion }): string =>
+  p.original === undefined
+    ? ""
+    : `被测智能体 \`${p.targetAgentId}\` 是 \`${p.original.agentId}\` 的副本，为这次优化从它的版本 ${p.original.version} 建立：Agent State 相同，只是名称不同。` +
+      `副本仍在版本 ${p.original.version} 且自己还没有评估时，\`${p.original.agentId}\` 在版本 ${p.original.version}、同一组 provider 与模型上的完整评估就是它的 Formal Baseline，此时不要以缺少基线为由停止。` +
+      `那次评估的测试 Trace 在 \`<app_data_dir>/agents/${p.original.agentId}/traces\` 下。` +
+      `\`${p.original.agentId}\` 只为此而读，绝不修改：所有改动、快照与被接受的评估都属于 \`${p.targetAgentId}\`。\n\n`;
 
 export const EN_PROMPTS: PromptTable = {
   askEvaluationTail: (p: AskEvaluationTailParams): string =>
@@ -156,6 +182,7 @@ export const EN_PROMPTS: PromptTable = {
     `- model_id: \`${p.modelId}\`\n` +
     `- desired_score: \`>=${p.targetScore}\`\n` +
     `- candidate_round_limit: \`${p.roundLimit}\`\n\n` +
+    copyNoteEn(p) +
     "Each round, state one falsifiable hypothesis from the current Reference and make one bounded change; evaluate the full Case × runs matrix through `run_subagent`, saying in every subagent's prompt to use the `agent-evaluation` Skill — never score a run yourself and never bypass that Skill; " +
     "the Reference is the tested agent's complete evaluation of its current Agent State on the provider and model above, and every candidate is evaluated on that same provider, model_id and thinking_level; keep the version and append an evaluation carrying `agent_id`, `version`, `provider` / `model_id` and `thinking_level` " +
     "to scoreboard.yaml only when the total score is strictly higher than the Reference, otherwise roll back. " +
@@ -168,6 +195,7 @@ export const EN_PROMPTS: PromptTable = {
     `- test_repetitions: \`${p.testRepetitions}\`\n` +
     `- provider: \`${p.provider}\`\n` +
     `- model_id: \`${p.modelId}\`\n\n` +
+    copyNoteEn(p) +
     "Run the method as the Skill defines it: the data it trains and tests on, its budget, how it measures and what it records are the Skill's to decide. " +
     "The Test Agent runs on exactly this provider and model, at the thinking level it is configured with. " +
     "`test_repetitions` is how many complete times each State you report, the baseline and the final one, is tested on the test set. " +
@@ -264,6 +292,7 @@ export const ZH_PROMPTS: PromptTable = {
     `- model_id：\`${p.modelId}\`\n` +
     `- desired_score：\`>=${p.targetScore}\`\n` +
     `- candidate_round_limit：\`${p.roundLimit}\`\n\n` +
+    copyNoteZh(p) +
     "每轮从当前 Reference 出发提出一个可证伪的假设、只做一个有界改动；通过 `run_subagent` 评测完整的 Case × runs 矩阵，每个子会话的 prompt 里都写明使用 `agent-evaluation` Skill——不要自己打分，也不要绕过这个技能；" +
     "Reference 是被测智能体当前 Agent State 在上面这组 provider 与模型上的完整评估，每个候选都在同一组 provider、model_id 与 thinking_level 上评测；仅当总分严格高于 Reference 时保留该版本，" +
     "并把记有 `agent_id`、`version`、`provider` / `model_id` 与 `thinking_level` 的 evaluation 追加到 scoreboard.yaml，否则回滚。" +
@@ -276,6 +305,7 @@ export const ZH_PROMPTS: PromptTable = {
     `- test_repetitions：\`${p.testRepetitions}\`\n` +
     `- provider：\`${p.provider}\`\n` +
     `- model_id：\`${p.modelId}\`\n\n` +
+    copyNoteZh(p) +
     "按技能的定义运行这个方法：在哪些数据上训练和测试、预算多少、怎样测量、记录什么，都以技能为准。" +
     "被测智能体固定使用这组 provider 与模型，思考等级沿用它自己的配置。" +
     "`test_repetitions` 是你报告的每个 State（基线与最终版本）在测试集上完整测试的次数。" +

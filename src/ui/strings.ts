@@ -230,8 +230,47 @@ export const zh = {
     install: "安装",
     installed: (plugin: string): string => `已安装 ${plugin}，请再按「开始」。`,
   },
+  /** Optimize on a copy: the form's choice, the copies' rows and the comparison. */
+  copies: {
+    changesField: "改动写入",
+    changesCopy: (copy: string): string => `新的副本：${copy}`,
+    changesSelf: (name: string): string => `${name} 本身`,
+    changesCopyHint:
+      "原智能体保持不变；结束后在本页对比，再决定是否用回。副本没有原智能体的密钥、应用与定时任务",
+    changesSelfHint: "被接受的版本立即用于它之后的所有对话",
+    copyName: (name: string, n: number): string => `${name}（优化副本${n === 1 ? "" : ` ${n}`}）`,
+    copyDescription: (name: string, version: number): string =>
+      `为优化而从「${name}」v${version} 建立的副本`,
+    title: "优化副本",
+    madeFrom: (name: string, version: number): string => `来自 ${name} v${version}`,
+    usedIn: (name: string, version: number, when: string): string =>
+      `已用到 ${name} v${version} · ${when}`,
+    scoreLabel: (before: string, after: string): string =>
+      `分数：原智能体 ${before}，副本 ${after}`,
+    compare: "对比",
+    compareTitle: (copy: string, original: string): string => `对比：${copy} 与 ${original}`,
+    changes: (n: number): string => `改动的文件（${n}）`,
+    kinds: { added: "新增", removed: "删除", changed: "修改" },
+    notText: "不是文本文件，无法显示改动。",
+    noChanges: (name: string): string => `与 ${name} 没有差异：没有候选版本的分数更高。`,
+    noChangesYet: "优化仍在进行，目前还没有差异。",
+    stillRunning: "优化仍在进行，下面是目前的差异；结束后才能用回。",
+    whatUseDoes: (name: string): string =>
+      `用到 ${name} 后，下面的改动会生效于它之后的所有对话。它的名称、记忆、密钥、应用与定时任务不变，之前的版本会先备份。`,
+    originalMoved: (name: string): string =>
+      `${name} 在建立副本之后改过。用回会一并替换那些改动，下面的差异已包含它们。`,
+    originalGone: "原智能体已被删除，副本可以单独使用。",
+    use: (name: string): string => `用到 ${name}`,
+    done: (name: string, version: number): string =>
+      `${name} 现在是 v${version}。新版本在它名下还没有分数，可再评估一次。`,
+    backup: (path: string): string =>
+      `之前的版本备份在 ${path}，在它的设置页用「从文件替换…」可以恢复。`,
+  },
   errors: {
     byCode: {
+      owner_required: "只有这个 Project 的所有者可以替换已有的智能体。",
+      original_moved: "原智能体刚刚又有改动，已重新对比；请看过后再用回。",
+      agent_config_unreadable: "这个智能体的 system_config.yaml 无法读取，不能建立副本或对比。",
       benchmark_busy:
         "这个 Benchmark 正在评估：它的 .jobs/ 里还有没跑完的运行，现在覆盖，进行中的评估会接着写进新导入的副本。请等评估结束后再覆盖。",
     } as Record<string, string>,
@@ -458,7 +497,7 @@ export const zh = {
     optimizerAgentHint: "读分数与 Trace、修改被测智能体的一方；需要装有 agent-optimization 技能",
     optimizerMissingSkill:
       "该智能体没有安装 agent-optimization 技能，多半无法完成优化——建议换用默认智能体；按「开始」后也可以为它安装所需的插件。",
-    testedAgentHint: "优化改的是它的 Agent State；分数记在它名下，只与它自己同标签的历史分数比较",
+    testedAgentHint: "以它当前的 Agent State 和分数为起点",
     sessionModel: "优化会话使用的模型",
     sessionModelHint: "运行方法、读结果并做改动的模型，缺省为 Project 默认模型；它不是被测的模型",
     optimizeRunsHint: "每个候选版本每道题跑几次取平均",
@@ -622,8 +661,49 @@ export const en: Strings = {
     install: "Install",
     installed: (plugin: string): string => `${plugin} is installed; press Start again.`,
   },
+  copies: {
+    changesField: "Changes go to",
+    changesCopy: (copy: string): string => `A new copy: ${copy}`,
+    changesSelf: (name: string): string => `${name} itself`,
+    changesCopyHint:
+      "The original stays as it is; compare the two on this page afterwards, then decide. The copy has none of the original's secrets, apps or schedules",
+    changesSelfHint: "Every version it accepts applies to all of the agent's later chats at once",
+    copyName: (name: string, n: number): string => `${name} (optimized${n === 1 ? "" : ` ${n}`})`,
+    copyDescription: (name: string, version: number): string =>
+      `A copy of ${name} v${version}, made to be optimized`,
+    title: "Optimized copies",
+    madeFrom: (name: string, version: number): string => `from ${name} v${version}`,
+    usedIn: (name: string, version: number, when: string): string =>
+      `used in ${name} v${version} · ${when}`,
+    scoreLabel: (before: string, after: string): string =>
+      `Score: original ${before}, copy ${after}`,
+    compare: "Compare",
+    compareTitle: (copy: string, original: string): string => `Compare: ${copy} and ${original}`,
+    changes: (n: number): string => `Changed files (${n})`,
+    kinds: { added: "Added", removed: "Removed", changed: "Changed" },
+    notText: "Not a text file, so its changes cannot be shown.",
+    noChanges: (name: string): string => `No difference from ${name}: no candidate scored higher.`,
+    noChangesYet: "The optimization is still running and has changed nothing yet.",
+    stillRunning:
+      "The optimization is still running. These are the changes so far; you can use them once it is done.",
+    whatUseDoes: (name: string): string =>
+      `Using these changes in ${name} applies them to all its later chats. Its name, memories, secrets, apps and schedules stay, and its present version is backed up first.`,
+    originalMoved: (name: string): string =>
+      `${name} has changed since the copy was made. Using the copy replaces those changes too; the list below includes them.`,
+    originalGone: "The original agent has been deleted. The copy works on its own.",
+    use: (name: string): string => `Use in ${name}`,
+    done: (name: string, version: number): string =>
+      `${name} is now v${version}. This version has no score under its name yet; evaluate it once to get one.`,
+    backup: (path: string): string =>
+      `The version before is backed up at ${path}. "Replace from file…" on the agent's settings page brings it back.`,
+  },
   errors: {
     byCode: {
+      owner_required: "Only the owner of this Project can replace an existing agent.",
+      original_moved:
+        "The original changed just now, so the two were compared again. Look at the changes, then use them.",
+      agent_config_unreadable:
+        "This agent's system_config.yaml cannot be read, so it can be neither copied nor compared.",
       benchmark_busy:
         "This Benchmark is being evaluated: a run under its .jobs/ has not finished, and overwriting it now would let that evaluation go on writing into the new copy. Overwrite it once the evaluation ends.",
     },
@@ -867,8 +947,7 @@ export const en: Strings = {
       "The one that reads the scores and Traces and edits the Test Agent; needs the agent-optimization Skill",
     optimizerMissingSkill:
       "This agent does not have the agent-optimization Skill installed and will most likely not complete the optimization — switch to the default agent, or press Start and install the plugin it needs.",
-    testedAgentHint:
-      "The agent whose Agent State is edited; its scores are recorded under it and compared only against its own same-label history",
+    testedAgentHint: "The starting point: its Agent State and its score as they stand now",
     sessionModel: "Model of the optimizer's conversation",
     sessionModelHint:
       "The model that runs the method, reads the results and edits, the Project's default model unless changed; it is not the model under test",

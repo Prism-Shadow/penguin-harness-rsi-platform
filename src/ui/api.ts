@@ -7,7 +7,7 @@
  *   the Benchmarks (`benchmarksApi`), the prompt a task sends and the tasks the page started
  *   (`workbenchApi`).
  * - **The Web App's own routes** (`hostApi`): the viewer, their preferences, the Project's Agents
- *   and models, an Agent's Skills, the plugin library and an Agent's plugin install, a new
+ *   and models, an Agent's Skills, its export and import (a copy to optimize), the plugin library and an Agent's plugin install, a new
  *   conversation and its first message, a conversation's state, and, for an admin, the machines
  *   and each machine's App Center through the host's machine proxy (`/server/<machineId>/api/…`).
  *
@@ -29,6 +29,7 @@ import type {
   PromptRequest,
   PromptResponse,
   TaskRecordRequest,
+  TakenOverResponse,
   TaskRecordResponse,
   TasksResponse,
 } from "../api";
@@ -56,19 +57,27 @@ export class ApiError extends Error {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
-  let response: Response;
+/** One request with the viewer's cookie; `network_error` when it never reached the server. */
+async function ask(method: string, url: string, body?: unknown): Promise<Response> {
+  const sent =
+    body === undefined
+      ? {}
+      : body instanceof Uint8Array
+        ? { headers: { "Content-Type": "application/zip" }, body: body as Uint8Array<ArrayBuffer> }
+        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   try {
-    response = await fetch(url, {
-      method,
-      credentials: "same-origin",
-      ...(body !== undefined
-        ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
-        : {}),
-    });
+    return await fetch(url, { method, credentials: "same-origin", ...sent });
   } catch {
     throw new ApiError(0, "network_error", "");
   }
+}
+
+async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+  return answerOf<T>(await ask(method, url, body));
+}
+
+/** A JSON answer's body, or the error it carries. */
+async function answerOf<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   let parsed: unknown = undefined;
@@ -173,6 +182,9 @@ export function workbenchApi(address: PageAddress) {
           ? `${base}/tasks`
           : `${base}/tasks?benchmarkId=${enc(benchmarkId)}`,
       ),
+    /** Records that a copy's State went into its original, which is now at `version`. */
+    recordTakenOver: (copyId: string, version: number) =>
+      call<TakenOverResponse>("POST", `${base}/copies/${enc(copyId)}/taken-over`, { version }),
   };
 }
 
@@ -200,6 +212,7 @@ export interface AgentsView {
     description?: string;
     system?: true;
     avatarRev?: string;
+    version?: number;
   }>;
 }
 
@@ -303,6 +316,26 @@ export function hostApi(apiBase: string, projectId: string) {
     /** Installs plugins on an Agent, for a task its Skills cannot run. */
     installPlugins: (agentId: string, names: string[]) =>
       call<unknown>("POST", `${agent(agentId)}/plugins`, { names }),
+    /**
+     * An Agent's export (a zip): its instructions, settings, Skills and hooks, and its memories
+     * when asked; never its apps, their data, its schedules or its conversations.
+     */
+    exportAgent: async (agentId: string, opts: { memory: boolean }): Promise<Uint8Array> => {
+      const parts = `skills=1&hooks=1&memory=${opts.memory ? 1 : 0}`;
+      const none = "workbenches=0&workbenchData=0&schedules=0&traces=none";
+      const response = await ask("GET", `${agent(agentId)}/archive?${parts}&${none}`);
+      if (!response.ok) return answerOf<never>(response);
+      return new Uint8Array(await response.arrayBuffer());
+    },
+    /** Creates an Agent from a package or, as the Project's owner, replaces one's State with it. */
+    importAgent: (agentId: string, zip: Uint8Array, opts: { overwrite: boolean }) =>
+      call<{ version: number; backup?: string }>(
+        "POST",
+        `${project}/agents/import?agentId=${enc(agentId)}${opts.overwrite ? "&overwrite=1" : ""}`,
+        zip,
+      ),
+    /** Deletes an Agent (the Project's owner). */
+    deleteAgent: (agentId: string) => call<unknown>("DELETE", agent(agentId)),
     avatarUrl: (agentId: string, rev: string) => `${agent(agentId)}/avatar?rev=${enc(rev)}`,
   };
 }

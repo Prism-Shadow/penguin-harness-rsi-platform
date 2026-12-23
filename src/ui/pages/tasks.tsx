@@ -27,7 +27,7 @@ import {
   RuledSection,
   StatusIcon,
 } from "@prismshadow/penguin-ui";
-import type { TaskRecord, TaskState, WorkbenchTask } from "../../api";
+import type { AgentCopy, TaskRecord, TaskState, WorkbenchTask } from "../../api";
 import type { HostApi, SessionView } from "../api";
 import { pageShown } from "../bridge";
 import { useStrings, useWorkbench } from "../context";
@@ -78,17 +78,25 @@ export async function readTasks(
   return rows.filter((row): row is WorkbenchTask => row !== null);
 }
 
+/** What a page knows of the tasks: null until read. */
+export interface Tasks {
+  tasks: WorkbenchTask[] | null;
+  /** Every copy made for Optimize, newest first. */
+  copies: AgentCopy[];
+}
+
 /**
- * The tasks on `benchmarkId` (every task when undefined), newest first; null until read.
+ * The tasks on `benchmarkId` (every task when undefined), newest first, and the copies.
  * `revision` is what the Benchmarks on screen were read from; `onStale` reads them again.
  */
 export function useTasks(
   benchmarkId: string | undefined,
   revision: string | undefined,
   onStale: () => void,
-): WorkbenchTask[] | null {
+): Tasks {
   const wb = useWorkbench();
   const [tasks, setTasks] = useState<WorkbenchTask[] | null>(null);
+  const [copies, setCopies] = useState<AgentCopy[]>([]);
   const shown = useRef({ revision, onStale });
   shown.current = { revision, onStale };
 
@@ -106,6 +114,7 @@ export function useTasks(
           if (live && ask === seq && from !== undefined && res.revision !== undefined) {
             if (res.revision !== from) readAgain();
           }
+          if (live && ask === seq) setCopies(res.copies ?? []);
           return readTasks(wb.host, res.tasks, done);
         })
         .then(
@@ -149,7 +158,7 @@ export function useTasks(
     };
   }, [wb.api, wb.host, benchmarkId, wb.tasksKey]);
 
-  return tasks;
+  return { tasks, copies };
 }
 
 function TaskRow({ task }: { task: WorkbenchTask }) {

@@ -94,6 +94,10 @@ export function Workbench({
     setLastStarted(task);
     setTasksKey((n) => n + 1);
   }, []);
+  const agentsChanged = useCallback(() => {
+    setContextKey((n) => n + 1);
+    setTasksKey((n) => n + 1);
+  }, []);
   const dismissStarted = useCallback(() => setLastStarted(null), []);
   const openSession = useCallback(
     (sessionId: string) => openInHost(`/chat/${encodeURIComponent(sessionId)}`),
@@ -133,6 +137,7 @@ export function Workbench({
       started,
       lastStarted,
       dismissStarted,
+      agentsChanged,
       tasksKey,
     };
   }, [
@@ -150,6 +155,7 @@ export function Workbench({
     started,
     lastStarted,
     dismissStarted,
+    agentsChanged,
     tasksKey,
   ]);
 
