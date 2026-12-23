@@ -182,6 +182,34 @@ export function latestScoreOfAgent(
   return latestWithDelta(evaluations.filter((e) => (e.agentId ?? "") === agentId));
 }
 
+/** An evaluation as far as a copy's scores read it. */
+interface CopyScoreLike extends EvaluationLabelLike {
+  version: number | string;
+  score: number;
+}
+
+/**
+ * A copy's score beside the original's: the copy's newest, and the original's newest at the
+ * version it was copied at, on the same model and thinking level when the copy has a score.
+ */
+export function copyScores(
+  evaluations: readonly CopyScoreLike[],
+  copy: { agentId: string; original: { agentId: string; version: number } },
+): { before: number | null; after: number | null } {
+  const newest = [...evaluations].reverse().filter((e) => Number.isFinite(e.score));
+  const after = newest.find((e) => e.agentId === copy.agentId) ?? null;
+  const before = newest.find(
+    (e) =>
+      e.agentId === copy.original.agentId &&
+      String(e.version) === String(copy.original.version) &&
+      (after === null ||
+        (e.provider === after.provider &&
+          e.modelId === after.modelId &&
+          e.thinkingLevel === after.thinkingLevel)),
+  );
+  return { before: before?.score ?? null, after: after?.score ?? null };
+}
+
 /** Ten points above the baseline as a whole number, capped at 100; 80 when nothing is scored yet. */
 export function defaultTargetScore(baseline: number | null): number {
   if (baseline === null) return 80;

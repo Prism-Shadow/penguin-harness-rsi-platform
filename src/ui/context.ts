@@ -53,6 +53,8 @@ export interface WorkbenchValue {
   /** The task just started, until its confirmation is dismissed. */
   lastStarted: WorkbenchTask | null;
   dismissStarted: () => void;
+  /** An Agent was made or changed from the page: the Agents and the task lists read again. */
+  agentsChanged: () => void;
   /** Bumped whenever a task starts, so every task list reads again. */
   tasksKey: number;
 }

@@ -9,7 +9,7 @@
  * reads and writes there and never works the folder out from its App Data Dir. A copy only another
  * machine holds is named by the Skills' own rule instead (the tasks run on this server, PRFC-0036).
  */
-import type { AskCaseFacts, AskEvaluationFacts, WorkbenchTaskKind } from "./api.js";
+import type { AgentVersion, AskCaseFacts, AskEvaluationFacts, WorkbenchTaskKind } from "./api.js";
 import {
   DEFAULT_TOOLKIT_PLUGIN,
   DESIGN_SKILL,
@@ -89,6 +89,8 @@ export type TaskSpec =
       kind: "optimize";
       /** The method's plugin, and the Skill a paper's toolkit runs (unused by the default loop). */
       method: { plugin: string; skill: string };
+      /** What the target is a copy of, when it is one. */
+      original?: AgentVersion;
       benchmarkId: string;
       benchmarkDir: string;
       targetAgentId: string;
@@ -183,6 +185,7 @@ export function buildRequest(
               modelId: spec.modelId,
               roundLimit: spec.roundLimit,
               targetScore: spec.targetScore,
+              ...(spec.original !== undefined ? { original: spec.original } : {}),
             }),
           ),
           skills,
@@ -202,6 +205,7 @@ export function buildRequest(
             testRepetitions: spec.testRepetitions,
             provider: spec.provider,
             modelId: spec.modelId,
+            ...(spec.original !== undefined ? { original: spec.original } : {}),
           }),
         ),
         skills,

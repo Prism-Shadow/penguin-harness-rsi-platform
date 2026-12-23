@@ -51,6 +51,7 @@ export async function loadContext(address: PageAddress, host: HostApi): Promise<
       ...(agent.name !== undefined ? { name: agent.name } : {}),
       ...(agent.description !== undefined ? { description: agent.description } : {}),
       ...(agent.avatarRev !== undefined ? { avatarRev: agent.avatarRev } : {}),
+      ...(agent.version !== undefined ? { version: agent.version } : {}),
     }));
   return {
     projectId: address.projectId,

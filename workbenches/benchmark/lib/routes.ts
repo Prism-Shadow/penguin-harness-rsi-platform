@@ -21,7 +21,10 @@
  *   GET    /benchmarks/:benchmarkId/cases/:caseId/rubric/files[/content]   a case's rubric
  *   GET    /prompt?kind=…  (or POST /prompt, the same fields as JSON)       what Start sends
  *   POST   /tasks                                       record a task the page started
- *   GET    /tasks[?benchmarkId=]                        the tasks recorded, newest first
+ *   GET    /tasks[?benchmarkId=]                        the tasks recorded, newest first, and the
+ *                                                       copies made for Optimize
+ *   POST   /copies/:agentId/taken-over                  record that a copy's State went into the
+ *                                                       original
  *
  * Requests, answers and error codes are those of the data routes they replace
  * (`/api/projects/:projectId/benchmarks…`); a refusal answers `{ error: { code, message,
@@ -34,6 +37,7 @@ import type {
   BenchmarkCreateResponse,
   CaseMaterial,
   PromptResponse,
+  TakenOverResponse,
   TaskRecordResponse,
   TasksResponse,
 } from "./api.js";
@@ -318,7 +322,21 @@ export function benchmarkRoutes(
       throw badRequest('benchmarkId may only contain letters, digits, "_" and "-".');
     }
     const revision = await store.revision();
-    return { body: { tasks: tasks.list(benchmarkId), revision } satisfies TasksResponse };
+    return {
+      body: {
+        tasks: tasks.list(benchmarkId),
+        copies: tasks.copies(),
+        revision,
+      } satisfies TasksResponse,
+    };
+  };
+
+  const takenOver = async (req: WorkbenchRequest, copyId: string): Promise<WorkbenchResponse> => {
+    const version = optionalInteger(jsonBody(req), "version", 1, Number.MAX_SAFE_INTEGER);
+    if (version === undefined) throw badRequest("version must be a positive integer.");
+    const copy = await tasks.takeOver(copyId, version);
+    if (copy === null) throw notFound(`No copy was made as ${copyId}.`);
+    return { body: { copy } satisfies TakenOverResponse };
   };
 
   const route = async (req: WorkbenchRequest): Promise<WorkbenchResponse> => {
@@ -332,6 +350,9 @@ export function benchmarkRoutes(
     if (head === "tasks" && segments.length === 1) {
       if (method === "GET") return listTasks(req);
       if (method === "POST") return recordTask(req);
+    }
+    if (head === "copies" && sub === "taken-over" && segments.length === 3 && method === "POST") {
+      return takenOver(req, requireValidId(id));
     }
     if (head === "benchmarks") {
       if (id === undefined) {

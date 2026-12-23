@@ -11,10 +11,12 @@
  *   the frame's root and the starting location in the fragment (`mountApp`);
  * - the few DOM steps a person takes.
  */
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { vi } from "vitest";
 import type {
+  AgentCopy,
   MergedBenchmark,
   MergedEvaluation,
   PromptRequest,
@@ -147,9 +149,14 @@ export class FakeServer {
         method,
         path: url.pathname,
         query: url.searchParams,
-        body: typeof raw === "string" ? (JSON.parse(raw) as unknown) : undefined,
+        body: typeof raw === "string" ? (JSON.parse(raw) as unknown) : (raw ?? undefined),
       };
       this.requests.push(request);
+      // The host's guard on writes: a body in any other type never reaches a route.
+      const type = new Headers(init?.headers).get("Content-Type");
+      if (raw !== undefined && !["application/json", "application/octet-stream"].includes(type!)) {
+        return apiError(415, "unsupported_media_type");
+      }
       const answer = this.#answers.get(`${method} ${url.pathname}`);
       return answer !== undefined ? answer(request) : apiError(404, "not_found");
     });
@@ -204,6 +211,15 @@ export interface ProjectFixture extends Where {
   machines?: Record<string, MachineFixture>;
   /** The tasks the handler has recorded, newest first; a recorded task joins them. */
   tasks?: TaskRecord[];
+  /** The copies the handler knows, newest first; a recorded task that made one adds it. */
+  copies?: AgentCopy[];
+  /**
+   * What each Agent's export holds, file by file below `agent_state/`. An import writes here what
+   * a package carries: the host keeps the folders a package has nothing of.
+   */
+  states?: Record<string, Record<string, string>>;
+  /** Whether the viewer owns the Project (default true): only the owner replaces or deletes. */
+  isOwner?: boolean;
   /** The conversations the viewer can read; any other answers 404. */
   sessions?: Record<string, SessionView["session"] | Response>;
   /** The id the next new conversation gets (a running one). */
@@ -239,6 +255,9 @@ function promptAnswer(body: PromptRequest): PromptResponse {
   }
 }
 
+/** What an Agent's export holds unless a test says otherwise. */
+const PLAIN_STATE = { "system_config.yaml": "name: Agent\nversion: 1\n" };
+
 /** When the fake handler records a task. */
 export const RECORDED_AT = "2026-11-26T08:00:00.000Z";
 
@@ -260,15 +279,78 @@ export function serveProject(server: FakeServer, fixture: ProjectFixture = {}): 
     Object.entries(fixture.skills ?? SKILLS).map(([id, names]) => [id, [...names]]),
   );
   const records = [...(fixture.tasks ?? [])];
+  const copies = [...(fixture.copies ?? [])];
+  const states = fixture.states ?? {};
+  const owned = fixture.isOwner ?? true;
+  const listedAgents = agents.map((agent) => ({ ...agent }));
+  const notOwner = () => apiError(403, "owner_required");
   // The folder's mark is its content: a test that changes `benchmarks` in place writes the folder.
   const revisionOf = () => JSON.stringify(benchmarks);
   const sessions = { [newSessionId]: session({ sessionId: newSessionId }), ...fixture.sessions };
+
+  const serveArchive = (id: string) =>
+    server
+      .on("GET", `${project}/agents/${id}/archive`, (request) => {
+        const left = request.query.get("memory") === "1" ? "" : "memory/";
+        const files = Object.entries(states[id] ?? PLAIN_STATE).filter(
+          ([path]) => left === "" || !path.startsWith(left),
+        );
+        const zip = zipSync(
+          Object.fromEntries(files.map(([path, t]) => [`${id}/agent_state/${path}`, strToU8(t)])),
+        );
+        return new Response(zip as Uint8Array<ArrayBuffer>);
+      })
+      .on("DELETE", `${project}/agents/${id}`, () => {
+        if (!owned) return notOwner();
+        listedAgents.splice(
+          listedAgents.findIndex((a) => a.agentId === id),
+          1,
+        );
+        return json({}, 202);
+      });
+  const serveTakenOver = (id: string) =>
+    server.on("POST", `${handler}/copies/${id}/taken-over`, (request) => {
+      const i = copies.findIndex((c) => c.agentId === id);
+      const { version } = request.body as { version: number };
+      copies[i] = { ...copies[i]!, takenOver: { at: RECORDED_AT, version } };
+      return json({ copy: copies[i] });
+    });
+  for (const agent of agents) serveArchive(agent.agentId);
+  for (const copy of copies) serveTakenOver(copy.agentId);
 
   server
     .on("GET", `${apiBase}/me`, { user: { userId: "alice", isAdmin } })
     .on("GET", `${apiBase}/me/prefs`, { prefs: {} })
     .on("GET", `${apiBase}/plugins`, plugins)
-    .on("GET", `${project}/agents`, { agents })
+    .on("GET", `${project}/agents`, () => json({ agents: listedAgents }))
+    .on("POST", `${project}/agents/import`, (request) => {
+      const agentId = request.query.get("agentId")!;
+      const held = listedAgents.some((a) => a.agentId === agentId);
+      if (held && request.query.get("overwrite") !== "1") return apiError(409, "agent_exists");
+      if (held && !owned) return notOwner();
+      const carried = Object.fromEntries(
+        Object.entries(unzipSync(request.body as Uint8Array)).map(([name, data]) => [
+          name.replace(`${agentId}/agent_state/`, ""),
+          strFromU8(data),
+        ]),
+      );
+      const folderOf = (path: string) => path.split("/")[0]!;
+      const folders = new Set(Object.keys(carried).map(folderOf));
+      const kept = Object.entries(states[agentId] ?? {}).filter(
+        ([path]) => path.includes("/") && !folders.has(folderOf(path)),
+      );
+      states[agentId] = { ...Object.fromEntries(kept), ...carried };
+      const config = carried["system_config.yaml"] ?? "";
+      const name = /^name: (.*)$/m.exec(config)?.[1] ?? agentId;
+      const version = Number(/^version: (\d+)$/m.exec(config)?.[1] ?? 1);
+      if (!held) {
+        listedAgents.push({ agentId, name, version });
+        serveArchive(agentId);
+      } else {
+        listedAgents.find((a) => a.agentId === agentId)!.version = version;
+      }
+      return json({ version, ...(held ? { backup: "import-backup-v1.tar.gz" } : {}) }, 201);
+    })
     .on("GET", `${project}/models`, models)
     .on("GET", `${handler}/benchmarks`, () => json({ benchmarks, revision: revisionOf() }))
     .on("POST", `${handler}/prompt`, (request) => json(promptAnswer(request.body as PromptRequest)))
@@ -277,12 +359,22 @@ export function serveProject(server: FakeServer, fixture: ProjectFixture = {}): 
       return json({
         tasks:
           benchmarkId === null ? records : records.filter((r) => r.benchmarkId === benchmarkId),
+        copies,
         revision: revisionOf(),
       });
     })
     .on("POST", `${handler}/tasks`, (request) => {
       const task: TaskRecord = { ...(request.body as TaskRecordRequest), createdAt: RECORDED_AT };
       records.unshift(task);
+      if (task.targetAgentId !== undefined && task.copy !== undefined) {
+        copies.unshift({
+          agentId: task.targetAgentId,
+          original: task.copy,
+          benchmarkIds: [task.benchmarkId!],
+          createdAt: RECORDED_AT,
+        });
+        serveTakenOver(task.targetAgentId);
+      }
       return json({ task }, 201);
     })
     .on(

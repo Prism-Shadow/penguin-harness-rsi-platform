@@ -7,7 +7,7 @@
  * a row names the machine its round was read from when there is more than one, and a case's files
  * are read from the server that listed it.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Button,
   ChartFrame,
@@ -298,7 +298,14 @@ function CasesSection({
   );
 }
 
-export function BenchmarkDetail({ benchmark: bm }: { benchmark: MergedBenchmark }) {
+export function BenchmarkDetail({
+  benchmark: bm,
+  copies,
+}: {
+  benchmark: MergedBenchmark;
+  /** The section of the copies optimized on it (./copies.tsx), shown above the cases. */
+  copies?: ReactNode;
+}) {
   const s = useStrings();
   const wb = useWorkbench();
   const description = benchmarkDescription(bm, wb.locale);
@@ -351,6 +358,8 @@ export function BenchmarkDetail({ benchmark: bm }: { benchmark: MergedBenchmark 
           <p className="mt-1 text-sm text-fg-muted">{description}</p>
         )}
       </div>
+
+      {copies}
 
       <CasesSection
         cases={shown}

@@ -179,7 +179,7 @@ export function ListPage({
   const [updating, setUpdating] = useState<string | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
-  const tasks = useTasks(undefined, listed?.revision, onChanged);
+  const { tasks, copies } = useTasks(undefined, listed?.revision, onChanged);
   const projectTasks = tasks?.filter((t) => t.benchmarkId === undefined) ?? null;
 
   const benchmarks = listed?.benchmarks ?? null;
@@ -360,6 +360,7 @@ export function ListPage({
         <UseDialog
           key={usingBenchmark.id}
           benchmark={usingBenchmark}
+          copies={copies}
           onClose={() => setUsing(null)}
         />
       )}

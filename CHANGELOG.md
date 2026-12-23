@@ -4,17 +4,33 @@ Each release's section is the GitHub release's notes. Versions follow semver; th
 
 ## [Unreleased]
 
+### Optimize on a copy
+
+- Optimize now changes a copy of the tested agent, not the agent itself. It used to rewrite the agent in place, so every accepted version applied at once to all of that agent's later chats. The form's new "Changes go to" field still offers the agent itself.
+- The copy is a normal agent of the Project, named after the original with "(optimized)". It takes the original's instructions, settings, Skills, hooks and memories, and starts from the original's score. It gets none of the original's secrets, apps or schedules.
+- A Benchmark's page lists the copies optimized on it, with the score before and after. Compare shows every changed file, and one button there uses the result in the original. The original keeps its name, description, memories, secrets, apps and schedules, and the harness backs up its present version first. Only the Project's owner can replace an agent.
+- The form counts only a score of the agent's present version as its baseline. When the version changed since, it asks for one evaluation first.
+- An Optimize task started earlier goes on as it was, and so do the task records.
+- The workbench is at `2026.12.23.2`.
+
+- 「优化」现在改的是被测智能体的副本，不再改它本身。此前每个被接受的版本都会立即影响该智能体之后的所有对话。表单新增「改动写入」，仍可选择智能体本身。
+- 副本是 Project 里的一个普通智能体，名称为原名称加「（优化副本）」。它带有原智能体的指令、设置、技能、钩子与记忆，并从原智能体的分数开始；不带密钥、应用与定时任务。
+- Benchmark 页面列出在它上面优化过的副本与前后分数。「对比」显示每个改动的文件，并可一步把结果用到原智能体。原智能体的名称、描述、记忆、密钥、应用与定时任务不变，之前的版本会先备份。只有 Project 的所有者可以替换智能体。
+- 表单只把智能体当前版本的分数当作基线；版本变过之后，会提示先评估一次。
+- 此前开始的优化照常进行，任务记录也不受影响。
+- 工作台版本为 `2026.12.23.2`。
+
 ### Example Benchmark
 
 - Its two tasks now come with the files they name, `notes.txt` and `users.csv`, so an Agent that is evaluated on it gets a real score. Before, the files were missing and an honest Agent scored 0. Both files are invented, and the description says so.
 - The CSV task's rubric holds the expected rows. Any order of the steps, any order of the rows and any way of writing the CSV is accepted.
 - An Agent that already has the Example sees an update icon on its card. Applying it replaces the copy and its evaluation records, as with any seed.
-- The seeds and the workbench are at `2026.12.23.1`.
+- The seeds are at `2026.12.23.1`.
 
 - 示例 Benchmark 的两道题现在都附带题目里提到的文件（`notes.txt` 和 `users.csv`），评估后能得到真实评分。此前缺少这两个文件，如实作答的 Agent 只能得 0 分。两个文件均为虚构，说明中已注明。
 - CSV 题的评分标准附有正确结果；步骤顺序、行的顺序和 CSV 的书写方式都不影响得分。
 - 已有示例的 Agent 会在卡片上看到更新图标；与其他种子一样，更新会替换这份副本及其评估记录。
-- 种子与工作台版本为 `2026.12.23.1`。
+- 种子版本为 `2026.12.23.1`。
 
 ## [0.2.2] — 2026-12-23
 

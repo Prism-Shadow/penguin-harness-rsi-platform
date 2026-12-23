@@ -244,6 +244,34 @@ describe("the prompt a Start sends", () => {
       expect(res.required).toEqual(["opro-rsi-toolkit"]);
     });
 
+    it("an optimizer of a copy is told whose score to start from and which agent to leave alone", async () => {
+      const fields = {
+        kind: "optimize",
+        language,
+        benchmarkId: "sec-a",
+        targetAgentId: "writer_optimized",
+        testedModel: MODEL,
+      };
+      const loop = { method: "default-rsi-toolkit", roundLimit: 3, targetScore: 80 };
+      const paper = { method: "opro-rsi-toolkit", skill: "opro-rsi-toolkit" };
+
+      for (const method of [loop, paper]) {
+        const plain = await promptOf({ ...fields, ...method });
+        const copied = await promptOf({
+          ...fields,
+          ...method,
+          original: { agentId: "writer", version: 4 },
+        });
+
+        expect(plain.prompt).not.toContain("`writer`");
+        expect(copied.prompt).toContain(line("test_agent_id", "writer_optimized"));
+        expect(copied.prompt).toContain("`writer`");
+        expect(copied.prompt).toContain("`<app_data_dir>/agents/writer/traces`");
+        expect(copied.prompt).toMatch(/(version|版本) 4/);
+        expect(copied.skills).toEqual(plain.skills);
+      }
+    });
+
     it("a question about a case asks first and names its statement and rubric in the Benchmark's folder, with no Skill", async () => {
       const question = "What does this case test?";
 

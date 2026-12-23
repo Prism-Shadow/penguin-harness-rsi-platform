@@ -1,7 +1,7 @@
 /**
  * One Benchmark's own page (`/<benchmarkId>`): its title with the directory its files live in and
  * the version they are at, the Use entry point, the detail itself — chart, evaluation table,
- * case browser — and the tasks started on it. The back button is the way out. An id that no longer
+ * case browser — and the tasks started on it, with the copies Optimize made above the cases. The back button is the way out. An id that no longer
  * resolves — a deleted Benchmark or a stale link — says so in place of the detail. A Benchmark that
  * is not published keeps the path but drops Use, and shows the building, creation-failed or
  * broken-manifest notice in place of the detail.
@@ -26,6 +26,7 @@ import type {
 import { useStrings, useWorkbench } from "../context";
 import { benchmarkTitle } from "../metrics";
 import { BenchmarkDetail } from "./benchmark-detail";
+import { CopiesSection } from "./copies";
 import { FailureLine, errorText } from "./failure";
 import { MachinesNotice } from "./list-page";
 import { StartedNotice, TasksSection, useTasks } from "./tasks";
@@ -181,7 +182,7 @@ export function DetailPage({
   const s = useStrings();
   const wb = useWorkbench();
   const [using, setUsing] = useState(false);
-  const tasks = useTasks(benchmarkId, listed?.revision, onChanged);
+  const { tasks, copies } = useTasks(benchmarkId, listed?.revision, onChanged);
   const benchmark: MergedBenchmark | null =
     listed?.benchmarks.find((b) => b.id === benchmarkId) ?? null;
   // Not found only once no machine is still being read: a copy only a machine holds joins late.
@@ -211,7 +212,20 @@ export function DetailPage({
       />
     );
   } else {
-    body = <BenchmarkDetail key={benchmark.id} benchmark={benchmark} />;
+    body = (
+      <BenchmarkDetail
+        key={benchmark.id}
+        benchmark={benchmark}
+        copies={
+          <CopiesSection
+            benchmarkId={benchmark.id}
+            copies={copies}
+            tasks={tasks}
+            evaluations={benchmark.evaluations}
+          />
+        }
+      />
+    );
   }
 
   return (
@@ -256,7 +270,12 @@ export function DetailPage({
       <TasksSection title={s.tasks.title} tasks={tasks} className="mt-6" />
 
       {using && benchmark !== null && !masked && (
-        <UseDialog key={benchmark.id} benchmark={benchmark} onClose={() => setUsing(false)} />
+        <UseDialog
+          key={benchmark.id}
+          benchmark={benchmark}
+          copies={copies}
+          onClose={() => setUsing(false)}
+        />
       )}
     </PageFrame>
   );

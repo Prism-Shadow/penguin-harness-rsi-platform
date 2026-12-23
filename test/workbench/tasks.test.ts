@@ -11,6 +11,10 @@
  * - When records are written, the state document's other keys stay as they are, two records sent
  *   at once both land, the newest five hundred are kept, and a reload of the workbench over the
  *   same state still lists them. A write that fails answers 500 and does not stop the next one.
+ * - When an optimize task made the Agent it changes, the list names that copy and what it was made
+ *   from, whatever Benchmark is asked about; a later task on the copy adds its Benchmark, one that
+ *   makes a copy under the same id starts it afresh, and it outlives the task's own record. Once
+ *   its State went into the original, the copy says when and at which version.
  * - When a field is out of shape, the answer is a 400 naming it, and nothing is recorded.
  */
 import path from "node:path";
@@ -38,6 +42,12 @@ const record = (over: Partial<TaskRecordRequest> = {}): TaskRecordRequest => ({
   approvalMode: "allow-all",
   ...over,
 });
+
+const ORIGIN = { agentId: "writer", version: 4, mark: "0f3a" };
+
+/** An optimize task that made the copy it changes. */
+const optimized = (over: Partial<TaskRecordRequest> = {}): TaskRecordRequest =>
+  record({ kind: "optimize", targetAgentId: "writer_optimized", copy: ORIGIN, ...over });
 
 /** A record as the state document keeps one, for a state the host already holds. */
 const stored = (sessionId: string): TaskRecord => ({
@@ -145,6 +155,12 @@ describe("the tasks the page started", () => {
       ["an Agent id that is no id", record({ agentId: "../writer" }), "agentId"],
       ["an approval mode nobody defined", { ...record(), approvalMode: "yolo" }, "approvalMode"],
       ["a Benchmark id that climbs out", record({ benchmarkId: "../escape" }), "benchmarkId"],
+      ["a changed Agent on another kind", record({ targetAgentId: "writer" }), "targetAgentId"],
+      ["a changed Agent that is no id", optimized({ targetAgentId: "../w" }), "targetAgentId"],
+      ["a copy of itself", optimized({ targetAgentId: "writer" }), "itself"],
+      ["a copy with no version", optimized({ copy: { ...ORIGIN, version: 0 } }), "copy.version"],
+      ["a copy with no mark", optimized({ copy: { ...ORIGIN, mark: "?" } }), "copy.mark"],
+      ["a copy of nobody", optimized({ targetAgentId: undefined }), "targetAgentId"],
       ["a list where the record goes", [record()], "body"],
     ];
 
@@ -173,7 +189,78 @@ describe("the tasks the page started", () => {
     });
   });
 
+  describe("the copies made for Optimize", () => {
+    const copies = async (query = "") =>
+      ((await wb.get(`/tasks${query}`)).body as TasksResponse).copies;
+    const takeOver = (id: string, version: unknown) =>
+      wb.post(`/copies/${id}/taken-over`, { version });
+
+    beforeEach(async () => {
+      wb = await createTestWorkbench();
+    });
+
+    it("lists a copy with what it was made from, whatever Benchmark is asked about", async () => {
+      await post(optimized());
+
+      const listed = await copies("?benchmarkId=sec-b");
+
+      expect(listed).toEqual([
+        {
+          agentId: "writer_optimized",
+          original: ORIGIN,
+          benchmarkIds: ["sec-a"],
+          createdAt: expect.any(String),
+        },
+      ]);
+    });
+
+    it("adds the Benchmark of a later task on the copy, and nothing for an Agent that is none", async () => {
+      await post(optimized());
+      await post(optimized({ copy: undefined, benchmarkId: "sec-b" }));
+      await post(optimized({ copy: undefined, targetAgentId: "writer" }));
+
+      expect((await copies())!.map((c) => [c.agentId, c.benchmarkIds])).toEqual([
+        ["writer_optimized", ["sec-a", "sec-b"]],
+      ]);
+    });
+
+    it("says when and at which version a copy went into the original, until the id is copied afresh", async () => {
+      await post(optimized());
+
+      const taken = await takeOver("writer_optimized", 6);
+
+      expect(taken.body).toMatchObject({ copy: { takenOver: { version: 6 } } });
+      expect((await copies())![0]!.takenOver).toEqual({ at: expect.any(String), version: 6 });
+      await post(optimized({ copy: { ...ORIGIN, version: 6 } }));
+      expect(await copies()).toHaveLength(1);
+      expect((await copies())![0]).not.toHaveProperty("takenOver");
+    });
+
+    it("refuses a copy nobody made and a version that is none", async () => {
+      await post(optimized());
+
+      expect(statusOf(await takeOver("writer", 6))).toBe(404);
+      expect(statusOf(await takeOver("writer_optimized", 0))).toBe(400);
+      expect((await copies())![0]).not.toHaveProperty("takenOver");
+    });
+  });
+
   describe("over a state the host already holds", () => {
+    it("keeps a copy when the record of the task that made it is dropped", async () => {
+      const copy = {
+        agentId: "writer_optimized",
+        original: ORIGIN,
+        benchmarkIds: ["sec-a"],
+        createdAt: "2026-10-08T10:00:00.000Z",
+      };
+      const held = Array.from({ length: 500 }, (_, n) => stored(`old-${n}`));
+      wb = await createTestWorkbench({ state: { tasks: held, copies: [copy, "torn"] } });
+
+      await post(record({ sessionId: "new" }));
+
+      expect(((await wb.get("/tasks")).body as TasksResponse).copies).toEqual([copy]);
+    });
+
     it("keeps the state document's other keys as they are", async () => {
       const layout = { tab: "use", collapsed: ["CASE-001-a"] };
       wb = await createTestWorkbench({ state: { layout, tasks: [] } });
