@@ -2,7 +2,7 @@
 
 Each release's section is the GitHub release's notes. Versions follow semver; the harness pins one exact version.
 
-## [Unreleased]
+## [0.2.2] — 2026-12-23
 
 ### Self-Evolution Workbench
 

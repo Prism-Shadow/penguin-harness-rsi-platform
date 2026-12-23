@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/rsi-workbench",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "The Self-Evolution Workbench for PenguinHarness: a workbench of the default Agent to create, import, evaluate and optimize Agents against its Benchmarks, with the benchmark-design and agent-evaluation Skills and the Benchmark format as ./format.",
   "keywords": [
