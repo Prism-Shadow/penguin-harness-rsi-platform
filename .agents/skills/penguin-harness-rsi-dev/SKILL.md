@@ -52,7 +52,8 @@ offers.
 Copy the closest one; `ape-rsi-toolkit` is a small one. The names
 carry meaning: the folder, the plugin and its Skill are all `<name>-rsi-toolkit`, and the card's
 category is `rsi`, which is how the workbench finds it for Optimize. Nothing lists the toolkits by
-hand.
+hand. After adding the folder run `pnpm install` and commit `pnpm-lock.yaml` with it: CI installs
+from the lockfile as it stands.
 
 - The method stays free of any one Benchmark. A small demo task goes in `references/`.
 - `references/evaluation.md` is shared, byte for byte, by the groups named in
