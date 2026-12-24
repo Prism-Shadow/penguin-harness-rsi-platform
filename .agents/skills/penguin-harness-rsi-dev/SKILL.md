@@ -49,7 +49,7 @@ offers.
 
 ## A toolkit
 
-Copy the closest one; `ape-rsi-toolkit` is the shortest that runs its own evaluations. The names
+Copy the closest one; `ape-rsi-toolkit` is a small one. The names
 carry meaning: the folder, the plugin and its Skill are all `<name>-rsi-toolkit`, and the card's
 category is `rsi`, which is how the workbench finds it for Optimize. Nothing lists the toolkits by
 hand.
