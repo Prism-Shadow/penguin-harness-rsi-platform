@@ -1,0 +1,36 @@
+{
+  "name": "@penguinharness/fusion-gate-rsi-toolkit",
+  "version": "0.2.19-rc.2",
+  "description": "The Fusion-Gate RSI Toolkit: acceptance-rule instruction evolution — propose candidate instructions, measure each as a full Case × runs matrix, and let a statistical acceptance gate (paired sign-flip exact permutation against the incumbent, a noise band from per-fixture trial dispersion, and record anchors that block any fixture erosion) decide keep or rollback. The incumbent is kept unless the candidate proves itself; argmax never selects here. Self-contained: it creates the Target's instruction slot, evaluates its own cells and writes the Evaluation Center's scoreboard.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "skills"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "dahai80",
+    "url": "https://github.com/dahai80"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-rsi-platform.git",
+    "directory": "plugins/fusion-gate-rsi-toolkit"
+  },
+  "files": [
+    "icon.svg",
+    "skills",
+    "hooks",
+    "ifaces.json",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "0.2.19"
+  }
+}
