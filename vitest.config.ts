@@ -11,6 +11,7 @@ export default defineConfig({
             "test/format/**/*.test.ts",
             "test/workbench/**/*.test.ts",
             "test/skills/**/*.test.ts",
+            "test/gate/**/*.test.ts",
             "test/scripts/**/*.test.ts",
           ],
         },
