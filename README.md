@@ -46,6 +46,8 @@ An admin's page also reads each machine's copy of the same Agent's workbench thr
 
 ## Development
 
+To contribute, start with [`.agents/skills/penguin-harness-rsi-dev`](.agents/skills/penguin-harness-rsi-dev/SKILL.md), which a coding agent can follow too: where each part lives, which files are generated, trying a change on a server without your data, and the pull request.
+
 Node 24 and pnpm 11.
 
 ```bash

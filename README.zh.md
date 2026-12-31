@@ -46,6 +46,8 @@
 
 ## 开发
 
+想参与贡献，先读 [`.agents/skills/penguin-harness-rsi-dev`](.agents/skills/penguin-harness-rsi-dev/SKILL.md)，编码 Agent 也能照着做：每部分在哪里、哪些文件是生成的、怎样在不含你真实数据的服务上试用改动，以及怎样提 PR。
+
 Node 24、pnpm 11。
 
 ```bash
