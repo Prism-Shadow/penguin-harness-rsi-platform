@@ -2,6 +2,15 @@
 
 Each release's section is the GitHub release's notes. Versions follow semver; the harness pins one exact version.
 
+## [Unreleased]
+
+### Self-Evolution Workbench
+
+- A Benchmark whose record holds the Example's invented scores is marked "Sample data" beside its name, in the list and on its own page.
+- The workbench is at `2027.01.01.1`.
+
+- 若 Benchmark 的评估记录含有示例自带的虚构评分，其名称旁会标出「示例数据」，列表与详情页均是如此。
+
 ## [0.2.2] — 2026-12-23
 
 ### Self-Evolution Workbench

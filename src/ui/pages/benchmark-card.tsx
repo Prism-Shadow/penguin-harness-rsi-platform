@@ -17,12 +17,19 @@ import {
   ICONS,
   ICON_GAP,
   ICON_SIZE,
+  Pill,
   Sparkline,
 } from "@prismshadow/penguin-ui";
 import type { MergedBenchmark } from "../../api";
 import { useStrings, useWorkbench } from "../context";
 import { formatRelativeShort, formatScore, signedDelta } from "../format";
-import { benchmarkDescription, benchmarkTitle, latestWithDelta, sparklineSeries } from "../metrics";
+import {
+  benchmarkDescription,
+  benchmarkTitle,
+  holdsSampleData,
+  latestWithDelta,
+  sparklineSeries,
+} from "../metrics";
 import { AgentPictureStack } from "./agent-picture";
 
 /** How many tested Agents a card draws before the rest fold into a "+n". */
@@ -105,6 +112,11 @@ export function BenchmarkCard({
           <span className="min-w-0 truncate text-base font-bold">
             {onlyMachine !== null ? s.machines.onMachine(title, onlyMachine) : title}
           </span>
+          {holdsSampleData(benchmark) && (
+            <span className="flex shrink-0">
+              <Pill>{s.benchmark.sampleData}</Pill>
+            </span>
+          )}
         </span>
         {/* An empty description still takes its line, so the cards keep one height. */}
         <span className="mt-1.5 block min-h-4 truncate text-xs text-fg-muted">
