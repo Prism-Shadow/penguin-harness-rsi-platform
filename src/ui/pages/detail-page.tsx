@@ -228,7 +228,7 @@ export function DetailPage({
               {onlyMachine !== null ? s.machines.onMachine(title, onlyMachine) : title}
             </span>
             {benchmark !== null && holdsSampleData(benchmark) && (
-              <span className="shrink-0">
+              <span className="flex shrink-0">
                 <Pill>{s.benchmark.sampleData}</Pill>
               </span>
             )}

@@ -113,7 +113,7 @@ export function BenchmarkCard({
             {onlyMachine !== null ? s.machines.onMachine(title, onlyMachine) : title}
           </span>
           {holdsSampleData(benchmark) && (
-            <span className="shrink-0">
+            <span className="flex shrink-0">
               <Pill>{s.benchmark.sampleData}</Pill>
             </span>
           )}
