@@ -232,6 +232,16 @@ export function benchmarkTitle(
     : benchmark.title;
 }
 
+/**
+ * Whether a Benchmark's record holds scores nobody measured: the Example Benchmark comes with
+ * evaluations that say so themselves, in the first words of their summary.
+ */
+export function holdsSampleData(benchmark: {
+  evaluations: readonly { summary?: string }[];
+}): boolean {
+  return benchmark.evaluations.some((e) => e.summary?.startsWith("Example data") ?? false);
+}
+
 /** A Benchmark's description in the reader's language: `description_zh` for the Chinese interface when given. */
 export function benchmarkDescription(
   benchmark: { description?: string; descriptionZh?: string },

@@ -111,6 +111,16 @@ describe("a Benchmark's page", () => {
     expect(links()).toContain(FOLDER);
   });
 
+  it("says beside the name that the scores are sample data when the record holds such", async () => {
+    await openPage(
+      benchmark({
+        evaluations: [evaluation({ summary: "Example data (not a real evaluation): a baseline." })],
+      }),
+    );
+
+    expect(document.querySelector("h1")?.textContent).toContain(zh.benchmark.sampleData);
+  });
+
   it("never renders a source that is not an http(s) link as one", async () => {
     await openPage(benchmark({ origin: { kind: "git", url: "javascript:alert(1)" } }));
 

@@ -21,8 +21,14 @@
  *   update, naming the version; the confirm says the evaluation records go, and confirming sends
  *   the update and reads the list again. A refusal (an evaluation still running) is said in the
  *   confirm, which stays open. A Benchmark without a later seed offers none.
+ * - Given the Example with the evaluations it ships with, its card says "Sample data" beside the
+ *   name; a Benchmark with measured scores does not, and the Example does not either once its
+ *   record holds only an Agent's own.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseScoreboard } from "../../src/format/index.js";
 import { zh } from "../../src/ui/strings";
 import {
   BENCHMARKS,
@@ -180,6 +186,41 @@ describe("the list of Benchmarks", () => {
     await waitFor(() => shows(zh.errors.byCode.benchmark_busy!), "the refusal");
     expect(server.seen("POST", `${BENCHMARKS}/sec-a/seed`)).toHaveLength(1);
     expect(shows(zh.benchmark.seedUpdateBody("Sec A", "0.1.3"))).toBe(true);
+  });
+});
+
+describe("the Example's invented scores", () => {
+  const shipped = parseScoreboard(
+    readFileSync(
+      join(import.meta.dirname, "../../seeds/example-benchmark/scoreboard.yaml"),
+      "utf8",
+    ),
+  ).map((e) => evaluation({ ...e }));
+  const open = async (evaluations: typeof shipped) => {
+    serveProject(new FakeServer(), {
+      benchmarks: [
+        benchmark({ id: "example-benchmark", title: "Example Benchmark", evaluations }),
+        benchmark({ evaluations: [evaluation({ summary: "Two cases failed." })] }),
+      ],
+    }).install();
+    fakeHost();
+    await mountApp();
+    await waitFor(() => cardsTitled("Example Benchmark").length === 1, "the list");
+  };
+  const marked = (title: string) =>
+    cardsTitled(title)[0]?.textContent?.includes(zh.benchmark.sampleData);
+
+  it("are marked beside its name, and a measured Benchmark is not", async () => {
+    await open(shipped);
+
+    expect(marked("Example Benchmark")).toBe(true);
+    expect(marked("Sec A")).toBe(false);
+  });
+
+  it("leave no mark once the record holds only an Agent's own scores", async () => {
+    await open([evaluation({ summary: "The totals were right." })]);
+
+    expect(marked("Example Benchmark")).toBe(false);
   });
 });
 

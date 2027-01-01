@@ -15,6 +15,7 @@ import {
   ICONS,
   PageFrame,
   PageHeader,
+  Pill,
   Waiting,
 } from "@prismshadow/penguin-ui";
 import type {
@@ -24,7 +25,7 @@ import type {
   WorkbenchBenchmarksResponse,
 } from "../../api";
 import { useStrings, useWorkbench } from "../context";
-import { benchmarkTitle } from "../metrics";
+import { benchmarkTitle, holdsSampleData } from "../metrics";
 import { BenchmarkDetail } from "./benchmark-detail";
 import { FailureLine, errorText } from "./failure";
 import { MachinesNotice } from "./list-page";
@@ -222,8 +223,15 @@ export function DetailPage({
           onClick: () => wb.go({ benchmarkId: null, agentId: wb.route.agentId }),
         }}
         title={
-          <span className="min-w-0 truncate">
-            {onlyMachine !== null ? s.machines.onMachine(title, onlyMachine) : title}
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate">
+              {onlyMachine !== null ? s.machines.onMachine(title, onlyMachine) : title}
+            </span>
+            {benchmark !== null && holdsSampleData(benchmark) && (
+              <span className="shrink-0">
+                <Pill>{s.benchmark.sampleData}</Pill>
+              </span>
+            )}
           </span>
         }
         {...(benchmark !== null
