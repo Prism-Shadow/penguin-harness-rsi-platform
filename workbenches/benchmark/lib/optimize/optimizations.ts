@@ -331,6 +331,9 @@ export class Optimizations {
     if (run.rounds >= run.request.rounds) {
       throw badRequest(`All ${run.request.rounds} rounds are used: POST /runs/${id}/finish.`);
     }
+    if (/held[- ]back|留出(的)?(案例|题)/i.test(change)) {
+      throw badRequest("You have not seen the held-back cases: say only what you changed and why.");
+    }
     if ((await stateFacts(run.stateDir)).fixed !== run.fixed) {
       throw badRequest("system_prompt and model.thinking_level are not to be changed: undo that.");
     }
@@ -521,6 +524,7 @@ export class Optimizations {
     await this.save(run.benchmarkDir, settled(run.record, ended));
     for (const dir of [run.sealed, run.open]) await fs.rm(dir, { recursive: true, force: true });
     say("");
+    say("Pass this on as it is, in the user's language. It is whole: add nothing to it.");
     say("The report for the user:");
     say(reportOf(run.record, run.request.language));
   }

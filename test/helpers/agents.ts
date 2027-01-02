@@ -31,6 +31,8 @@ export type Outcome =
       ran?: string;
       /** The worker names the first run's conversation instead of the one it started. */
       mixedUp?: boolean;
+      /** The worker misspells the id of the conversation it started. */
+      misspelt?: boolean;
     }
   | { text: string };
 
@@ -128,6 +130,7 @@ export class Agents {
     this.first ??= sessionId;
     const mixedUp = typeof outcome === "object" && "mixedUp" in outcome && outcome.mixedUp;
     if (typeof outcome === "object" && "text" in outcome) return outcome.text;
+    const misspelt = typeof outcome === "object" && "misspelt" in outcome && outcome.misspelt;
     const { score, items } =
       typeof outcome === "number" ? { score: outcome, items: undefined } : outcome;
     return [
@@ -138,7 +141,7 @@ export class Agents {
       `expected_version: ${fields.expected_version}`,
       `provider: ${fields.provider}`,
       `model_id: ${fields.model_id}`,
-      `session_id: tested-${mixedUp ? this.first : sessionId}`,
+      `session_id: ${misspelt ? "wrong-day" : "tested"}-${mixedUp ? this.first : sessionId}`,
       `score: ${score}`,
       ...(items !== undefined ? [`items: [${items.join(", ")}]`] : []),
     ].join("\n");

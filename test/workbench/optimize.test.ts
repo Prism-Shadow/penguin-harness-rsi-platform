@@ -160,6 +160,8 @@ describe("a change that really helps", () => {
 
     const report = text.slice(text.indexOf("The report for the user:"));
     expect(report).toContain("Score on the held-back cases: 0.0 before, 100.0 after");
+    expect(report).toContain("New cases usually gain less");
+    expect(report).toContain("What changed in the Agent:\n- Added the rule.");
     expect(await b.agentsMd()).toContain("THE RULE");
     expect(await fs.readdir(path.join(b.agentDir, "snapshots"))).toEqual(["v3.tar.gz"]);
     const record = await b.last();
@@ -201,6 +203,7 @@ describe("a change that helps only the cases it was made from", () => {
     const report = text.slice(text.indexOf("The report for the user:"));
     expect(report).toContain("No better version found");
     expect(report).not.toContain("100.0");
+    expect(report).not.toContain("Wrote a memo");
     expect(await b.agentsMd()).toBe(AGENTS_MD);
     expect(await fs.readFile(path.join(b.stateDir, "system_config.yaml"), "utf8")).toBe(CONFIG);
     expect(await filesUnder(b.stateDir)).toEqual(before);
@@ -439,6 +442,32 @@ describe("a run in which the Agent opened the answers", () => {
   });
 });
 
+describe("a worker that misspells its conversation", () => {
+  it("cannot hide that the Agent opened the answers there", async () => {
+    let first = true;
+    const b = await bench(20, () => {
+      if (!first) return 50;
+      first = false;
+      const ran = "cat /data/agents/maker/app/data/benchmark/mail/CASE-07/rubric/README.md";
+      return { score: 100, ran, misspelt: true };
+    });
+    const { id, text } = await b.start();
+    await b.ask(id, "finish");
+
+    expect(text).toContain("Practice score of version 3: 50.0");
+    expect((await b.last()).lookups).toEqual({ repeated: 1, wrong: 0 });
+  });
+
+  it("does not cost a run that was fine, nor the optimizer the conversation", async () => {
+    const b = await bench(20, () => ({ score: 50, misspelt: true }));
+    const { id } = await b.start();
+
+    expect(b.agents.asked).toHaveLength(10);
+    const given = path.join(b.wb.host.dataPaths().cacheDir, "runs", id, "conversations", "v3");
+    expect(await filesUnder(given)).toHaveLength(10);
+  });
+});
+
 describe("the Workspace of a run", () => {
   it("is its own, and holds the Statement and not the Rubric", async () => {
     const seen: string[] = [];
@@ -552,6 +581,12 @@ describe("a request the run cannot take", () => {
     expect([statusOf(second), errorOf(second).code]).toEqual([409, "optimization_running"]);
     const unchanged = await b.wb.post(`/runs/${id}/round`, { change: "Nothing." });
     expect(statusOf(unchanged)).toBe(400);
+
+    // The optimizer has seen no held-back case, so its words on a change cannot speak of them.
+    await b.write("THE RULE");
+    for (const change of ["Helps on the held-back cases too.", "在留出的案例上也会更好。"]) {
+      expect(statusOf(await b.wb.post(`/runs/${id}/round`, { change }))).toBe(400);
+    }
 
     await fs.writeFile(
       path.join(b.stateDir, "system_config.yaml"),

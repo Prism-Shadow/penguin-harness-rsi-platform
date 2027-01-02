@@ -235,7 +235,7 @@ export const zh = {
     title: "优化结果",
     better: (before: string, after: string): string => `留出案例 ${before} → ${after}`,
     betterDetail: (luck: number, units: number, runs: number): string =>
-      `留出的 ${units} 个答案，新旧版本各测 ${runs} 遍；这样的领先，100 次里约有 ${luck} 次只是运气`,
+      `留出的 ${units} 个答案，新旧版本各测 ${runs} 遍；这样的领先，100 次里约有 ${luck} 次只是运气。新案例上的提升通常更小`,
     unchecked: (before: string, after: string): string =>
       `案例太少，无法检验 · 练习案例 ${before} → ${after}`,
     none: "没有找到更好的版本",
@@ -645,7 +645,7 @@ export const en: Strings = {
     title: "Optimizations",
     better: (before: string, after: string): string => `Held-back cases ${before} → ${after}`,
     betterDetail: (luck: number, units: number, runs: number): string =>
-      `${units} held-back answers, each version run ${runs === 1 ? "once" : `${runs} times`}; a lead like this comes by luck in about ${luck} of 100 tries`,
+      `${units} held-back answers, each version run ${runs === 1 ? "once" : `${runs} times`}; a lead like this comes by luck in about ${luck} of 100 tries. New cases usually gain less`,
     unchecked: (before: string, after: string): string =>
       `Too few cases to check · practice cases ${before} → ${after}`,
     none: "No better version found",

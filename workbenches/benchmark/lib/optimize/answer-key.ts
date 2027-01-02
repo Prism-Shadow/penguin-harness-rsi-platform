@@ -64,9 +64,11 @@ export class AnswerKey {
     );
   }
 
-  /** Whether the conversation `sessionId` shows a Rubric of the Benchmark. */
+  /** Whether the conversation `sessionId` shows a Rubric of the Benchmark. One not here is an error. */
   async opened(sessionId: string): Promise<boolean> {
-    for (const line of (await traceOf(this.agentDir, sessionId)).split("\n")) {
+    const trace = await traceOf(this.agentDir, sessionId);
+    if (trace === "") throw new Error("A test's conversation is missing, so it cannot be checked.");
+    for (const line of trace.split("\n")) {
       let payload: { type?: unknown; arguments?: unknown; output?: unknown } | undefined;
       try {
         payload = (JSON.parse(line) as { payload?: typeof payload }).payload;

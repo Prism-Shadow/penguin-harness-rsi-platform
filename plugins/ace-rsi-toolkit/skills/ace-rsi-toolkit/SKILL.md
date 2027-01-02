@@ -1,7 +1,7 @@
 ---
 name: ace-rsi-toolkit
 description: Run ACE (Agentic Context Engineering, Zhang et al. 2025) on an agent the sequential offline way - a Reflector reads each training Trace, a Curator adds the lessons to a playbook of rules the agent reads before every task, and the final playbook is measured on a published Benchmark.
-version: 2027.01.02.1
+version: 2027.01.02.2
 ---
 
 # ACE
@@ -110,7 +110,7 @@ Then go on to the next sample with the updated playbook.
 A regeneration is the one cell that differs from `references/evaluation.md`: the reflection reaches the Target as a file in its Workspace. Send the worker:
 
 ```text
-Read <SKILL_DIR>/references/evaluation.md and follow its "The worker" section with one training change: after copying `statement/`, write everything below the line `--- REFLECTION.md ---` into the Workspace as `REFLECTION.md`, and launch with the message "Read README.md in the current Workspace and complete the task exactly as specified there. REFLECTION.md holds feedback on an earlier attempt at this task; use it." Evaluate one cell and reply with the protocol YAML only.
+Read <SKILL_DIR>/references/evaluation.md and follow its "The worker" section with one training change: once the workbench has made the Workspace, write everything below the line `--- REFLECTION.md ---` into the Workspace as `REFLECTION.md`, and launch with the message "Read README.md in the current Workspace and complete the task exactly as specified there. REFLECTION.md holds feedback on an earlier attempt at this task; use it." Evaluate one cell and reply with the protocol YAML only.
 <the eight request fields of controller step 3>
 --- REFLECTION.md ---
 <the latest reflection's error identification, root cause analysis, correct approach and key insight>

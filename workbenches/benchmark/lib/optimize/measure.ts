@@ -13,7 +13,7 @@ import { parse } from "../yaml.js";
 import type { CaseRun, Scores } from "./accept.js";
 import { AnswerKey } from "./answer-key.js";
 import { needRoom } from "./disk.js";
-import { ranIn } from "./workspace.js";
+import { conversationIn } from "./workspace.js";
 
 /** What every run of one measurement has in common. */
 export interface MeasureTarget {
@@ -189,10 +189,11 @@ async function scoreOne(
       }
     }
     if (reply.kind === "scored") {
-      const own =
-        workspace === null || (await ranIn(target.agentDir, reply.run.sessionId, workspace));
-      if (own) return reply.run;
-      why = "the worker scored another conversation";
+      const { run } = reply;
+      if (workspace === null) return run;
+      const sessionId = await conversationIn(target.agentDir, workspace, run.sessionId);
+      if (sessionId !== null) return { ...run, sessionId };
+      why = "the worker scored no conversation of this run";
       continue;
     }
     why = reply.kind === "failed" ? reply.code : "the worker's answer could not be read";
@@ -203,7 +204,7 @@ async function scoreOne(
 
 /**
  * One run that stands: where the Agent looked the answers up, the run is made again. One that does
- * it every time is wrong, whatever it scored.
+ * it every time is wrong, whatever it scored. A Harbor case runs in a container that holds no answers.
  */
 async function measureOne(
   host: WorkbenchHost,
@@ -215,7 +216,7 @@ async function measureOne(
 ): Promise<CaseRun> {
   for (let attempt = 1; ; attempt++) {
     const scored = await scoreOne(host, target, caseId, run, o);
-    if (!(await answers.opened(scored.sessionId))) return scored;
+    if (target.harbor || !(await answers.opened(scored.sessionId))) return scored;
     o.onLookup(attempt < ATTEMPTS ? "repeated" : "wrong");
     if (attempt < ATTEMPTS) continue;
     const { sessionId, items } = scored;

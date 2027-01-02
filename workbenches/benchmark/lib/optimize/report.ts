@@ -1,6 +1,7 @@
 /**
  * What an optimization tells the user (PRFC-0061), in English and Chinese: the scores on the
- * held-back cases, or that no better version was found. A score from the practice cases appears
+ * held-back cases, or that no better version was found, and what changed in the Agent. It is whole,
+ * so the optimizer, which has not seen the held-back cases, has nothing to add about them. A score from the practice cases appears
  * only where nothing could be held back, and says so itself.
  */
 import type { OptimizationRecord } from "../api.js";
@@ -9,6 +10,22 @@ import { MIN_UNITS } from "./accept.js";
 const points = (value: number) => value.toFixed(1);
 /** At least 1: no lead is ever beyond chance. */
 const inHundred = (luck: number) => Math.max(1, Math.round(luck * 100));
+
+/** The changes that led to the version the Agent is at now. */
+function changesOf(r: OptimizationRecord, zh: boolean): string[] {
+  const last = r.steps.map((step) => step.version).lastIndexOf(r.version);
+  const made = r.steps.slice(0, last + 1).filter((step) => step.kept);
+  if (made.length === 0) return [];
+  return [
+    zh ? "Agent 的改动：" : "What changed in the Agent:",
+    ...made.map((step) => {
+      if (step.kind === "change") return `- ${step.change}`;
+      return zh
+        ? "- 写入了练习案例与它们的正确答案。"
+        : "- The practice cases and their right answers were written into it.";
+    }),
+  ];
+}
 
 export function reportOf(r: OptimizationRecord, language: "en" | "zh"): string {
   const zh = language === "zh";
@@ -24,8 +41,12 @@ export function reportOf(r: OptimizationRecord, language: "en" | "zh"): string {
         ? `留出的 ${r.heldBack.length} 个案例共 ${units} 个答案，优化时没有用过；新旧版本各测了 ${r.runs} 遍。这样的领先，100 次里约有 ${inHundred(result.luck)} 次只是运气。`
         : `The ${r.heldBack.length} held-back cases hold ${units} answers that were not used for the changes; the old and the new version each did them ${r.runs === 1 ? "once" : `${r.runs} times`}. A lead like this comes by luck in about ${inHundred(result.luck)} of 100 tries.`,
       zh
+        ? `遇到新案例时，提升通常比留出案例上的得分显示的小。`
+        : `New cases usually gain less than the held-back score says.`,
+      zh
         ? `Agent 现在是版本 ${to}（原为 ${from}）。`
         : `The Agent is now at version ${to} (it was ${from}).`,
+      ...changesOf(r, zh),
     );
   } else if (r.outcome === "unchecked" && result !== undefined) {
     lines.push(
@@ -38,6 +59,7 @@ export function reportOf(r: OptimizationRecord, language: "en" | "zh"): string {
       zh
         ? `Agent 现在是版本 ${to}（原为 ${from}）。约 20 个案例起才能检验。`
         : `The Agent is now at version ${to} (it was ${from}). About 20 cases make a check possible.`,
+      ...changesOf(r, zh),
     );
   } else {
     lines.push(

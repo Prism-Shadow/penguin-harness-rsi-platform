@@ -1,7 +1,7 @@
 ---
 name: agent-optimization
 description: Improve an Agent from a Benchmark's cases; a new version is kept only when it is also better on cases held back from the work.
-version: 2027.01.02.1
+version: 2027.01.02.2
 ---
 
 # Agent Optimization
@@ -20,7 +20,7 @@ ask() { curl -sN --noproxy '*' -H "Authorization: Bearer $PENGUIN_API_TOKEN" -H 
 
 ask "$API/runs" -d '{"session_id":"'"$PENGUIN_SESSION_ID"'","agent_id":"…","benchmark_id":"…","provider":"…","model_id":"…","judge_provider":"…","judge_model_id":"…","runs":3,"rounds":3,"target":80,"language":"en"}'
 ask "$API/runs/<run>/examples" -d '{}'
-ask "$API/runs/<run>/round" -d '{"change":"<one sentence: what you changed and why>"}'
+ask "$API/runs/<run>/round" -d '{"change":"<one sentence for the user, in their language: what you changed and why>"}'
 ask "$API/runs/<run>/finish" -d '{}'
 ask "$API/runs/<run>"          # what the last request said, after a lost connection
 ```
@@ -47,4 +47,4 @@ Some cases are held back. Do not look for them, for the Benchmark's folder, or i
 
 ## The report
 
-`finish` ends with the report. Give it to the user in their language, with its figures and its doubts as they are, and add in a few lines what changed in the Agent. The practice score is not a result; do not offer it as one.
+`finish` ends with the report, your changes included. Give it to the user as it is, in their language, and add nothing. You have not seen the held-back cases, so no sentence of yours, here or on the way, is about them. The practice score is not a result; do not offer it as one.
