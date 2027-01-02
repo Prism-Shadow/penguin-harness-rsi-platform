@@ -7,12 +7,18 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { traceOf } from "./conversations.js";
 
-/** The Workspace a Trace's first record names; null when the record is no such thing. */
+/**
+ * The Workspace a Trace's first record names; null when it is no such record, or that of a subagent,
+ * which the tested Agent may start in its own Workspace.
+ */
 async function workspaceOf(first: string): Promise<string | null> {
   try {
-    const record = JSON.parse(first) as { type?: unknown; payload?: { workspace?: unknown } };
-    if (record.type !== "session_meta") return null;
-    return await fs.realpath(String(record.payload?.workspace));
+    const { type, payload } = JSON.parse(first) as {
+      type?: unknown;
+      payload?: { workspace?: unknown; source?: unknown };
+    };
+    if (type !== "session_meta" || payload?.source === "subagent") return null;
+    return await fs.realpath(String(payload?.workspace));
   } catch {
     return null;
   }

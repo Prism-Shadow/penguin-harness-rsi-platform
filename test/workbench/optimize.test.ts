@@ -459,7 +459,13 @@ describe("a worker that misspells its conversation", () => {
   });
 
   it("does not cost a run that was fine, nor the optimizer the conversation", async () => {
-    const b = await bench(20, () => ({ score: 50, misspelt: true }));
+    const b = await bench(20, async ({ workspace, caseId }) => {
+      // The tested Agent had a subagent in its Workspace, which is not the conversation meant.
+      const day = path.join(workspace, "..", "..", "traces", "day");
+      const meta = { type: "session_meta", payload: { workspace, source: "subagent" } };
+      await fs.writeFile(path.join(day, `sub-${caseId}_001.jsonl`), `${JSON.stringify(meta)}\n`);
+      return { score: 50, misspelt: true };
+    });
     const { id } = await b.start();
 
     expect(b.agents.asked).toHaveLength(10);
