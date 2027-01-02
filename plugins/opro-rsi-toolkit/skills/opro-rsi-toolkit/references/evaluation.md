@@ -77,7 +77,15 @@ Every score is on the fixed `0..100` scale; write no `max_score`, no `aggregate`
 You evaluate exactly one cell. Do not spawn another worker, do not write `SCOREBOARD`, do not change the Target or the Benchmark. Operate silently: across streamed and final responses, the only text you author is the final protocol YAML — no narration, headings, fences or scoring details.
 
 1. Validate the request: every field present once and consistent, else return `invalid_request`. Require `STATE/system_config.yaml`, `benchmark_config.toml`, `CASE/statement/README.md` and `CASE/rubric/README.md`; `status = "failed"` is `benchmark_invalid`. The State `version` (1 when absent) must equal `expected_version`, else `version_changed`. Snapshot `model.thinking_level` (`medium` when absent) and every file under `statement/` and `rubric/`. The Rubric's items must total exactly 100 points.
-2. **Workspace cases.** Create a unique Workspace under `TARGET/workspaces/`, resolve it to an absolute canonical path under that directory, and copy only `statement/` into it. The Target may see the statement and its own State, never the rubric. Run one foreground execution as separate shell statements in this order:
+2. **Workspace cases.** Have the Self-Evolution Workbench make the Workspace, with the variables of your environment:
+
+   ```bash
+   curl -sS --noproxy '*' -H "Authorization: Bearer $PENGUIN_API_TOKEN" -H "Content-Type: application/json" \
+     "$PENGUIN_API_URL/api/projects/$PENGUIN_PROJECT_ID/agents/<workbench_agent_id>/workbenches/benchmark/api/workspaces" \
+     -d '{"test_agent_id": "<test_agent_id>", "benchmark_id": "<benchmark_id>", "case_id": "<case_id>"}'
+   ```
+
+   It answers `{"workspace": "<absolute path>"}`: a new folder under `TARGET/workspaces/` with the statement alone. `<workbench_agent_id>` is the folder after `agents/` in `BENCHMARK`. Without that answer the cell is `evaluation_failed`: never make or fill a Workspace with commands of your own. The Target may see the statement and its own State, never the rubric. Run one foreground execution as separate shell statements in this order:
 
 ```bash
 PROJECT_DIR="<app_data_dir>"

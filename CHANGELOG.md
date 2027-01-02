@@ -2,6 +2,20 @@
 
 Each release's section is the GitHub release's notes. Versions follow semver; the harness pins one exact version.
 
+## [0.2.3] — 2027-01-02
+
+### Self-Evolution Workbench
+
+- **A scoring Agent no longer copies files.** To evaluate an Agent, the Agent that scores copied each case into a new Workspace with a shell command of its own. One in about 1,100 wrote a blank before a slash (`cp -r <case>/statement / <workspace>/`), which copied the whole disk, keys among it, to where the tested Agent works, until the disk was full. The workbench now makes the Workspace: `POST …/workspaces` takes the ids of the Agent, the Benchmark and the case, no path, copies the case's Statement alone into a new folder of that Agent, and refuses a link. The `agent-evaluation` Skill and the evaluation reference of all nine paper toolkits ask for it and give the evaluation up when they get no Workspace.
+- **Check your disk** if an evaluation ever filled it: look for very large folders in `agents/<agent>/workspaces/` of the Project and delete them.
+- A Statement that holds a symbolic link can no longer be evaluated; a package never may hold one.
+- The workbench is at `2027.01.02.3`. The nine paper toolkits are at `0.2.19-rc.3` (`openskill` at `0.2.22-rc.3`) and need this workbench for their Workspace cases.
+
+- **评分的 Agent 不再复制文件。** 评估时，负责评分的 Agent 用自己写的命令把每道题复制到新的 Workspace。约 1,100 次中有 1 次在斜杠前多写了一个空格（`cp -r <case>/statement / <workspace>/`），结果把整块磁盘（含密钥）复制到被测 Agent 工作的地方，直到磁盘写满。现在由工作台建立 Workspace：`POST …/workspaces` 只接收 Agent、Benchmark 与题目的 id，不接收路径，只把该题的题干复制到该 Agent 的新文件夹，遇到链接即拒绝。`agent-evaluation` 技能与九个论文工具包的评测说明都改为调用它，拿不到 Workspace 就放弃这次评测。
+- 如果评估曾经写满磁盘，**请检查**该 Project 的 `agents/<agent>/workspaces/` 下是否有特别大的文件夹，并将其删除。
+- 题干中含有符号链接的题目不再能评估；Benchmark 包本来就不允许包含链接。
+- 工作台版本为 `2027.01.02.3`。九个论文工具包为 `0.2.19-rc.3`（`openskill` 为 `0.2.22-rc.3`），评测 Workspace 类题目时需要这一版本的工作台。
+
 ## [0.2.2] — 2026-12-23
 
 ### Self-Evolution Workbench
