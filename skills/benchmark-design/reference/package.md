@@ -40,21 +40,28 @@ A Benchmark's files are the source of truth. Import it by copying its manifest a
 
    A sparse checkout at the same commit also works. When a named package has a documented train/test companion, import the pair at the same commit, each under its own id. Keep their cases separate.
 3. **Read the package.** Check the manifest and every case against the format above. The id must match the folder and contain only letters, digits, `_` and `-`. Refuse missing READMEs, unpublished packages, symlinks, executables and unrelated content. Keep large upstream materials at the links in the statements.
-4. **Check the destination.** If `BENCHMARK_DIR` already exists, stop and ask before replacing it: replacement deletes its evaluation records and run results. Do not replace a Benchmark while it is being evaluated; unfinished trials under `.jobs/` (no `result.json`) or packed `*.agent-state.tar.gz` files are signs of an active evaluation. Wait for it to finish. An approved replacement removes the old directory whole before copying, so cases from different versions cannot mix.
-5. **Copy the files.** For a new destination, create its directory, copy the manifest and case folders, and write an empty scoreboard. Stop if any command fails, especially if the destination already exists:
+4. **Check the destination.** If `BENCHMARK_DIR` already exists, stop and ask before replacing it: replacement deletes its evaluation records and run results. Do not replace a Benchmark while it is being evaluated; unfinished trials under `.jobs/` (no `result.json`) or packed `*.agent-state.tar.gz` files are signs of an active evaluation. Wait for it to finish. For an approved replacement the workbench removes the old directory whole, so cases from different versions cannot mix. Never delete it with a command of your own:
 
    ```bash
-   set -e
+   curl -sS --noproxy '*' -X DELETE -w '%{http_code}\n' -H "Authorization: Bearer $PENGUIN_API_TOKEN" \
+     "$PENGUIN_API_URL/api/projects/$PENGUIN_PROJECT_ID/agents/<workbench_agent_id>/workbenches/benchmark/api/benchmarks/<id>"
+   ```
+
+   `<workbench_agent_id>` is the folder after `agents/` in `BENCHMARK_DIR`. It answers `204` once the directory is gone; on anything else, stop.
+5. **Copy the files** with this block as it stands, in one command with the `PKG=` line of your source before it. Fill in `<BENCHMARK_DIR>` and nothing else, and write no copy command of your own. It stops when the destination already exists:
+
+   ```bash
+   set -eu
    DEST="<BENCHMARK_DIR>"
    mkdir -p "$(dirname "$DEST")"
    mkdir "$DEST"
-   cp "$PKG/benchmark_config.toml" "$DEST/"
-   cp -R "$PKG"/CASE-* "$DEST/"
+   cp "${PKG:?}/benchmark_config.toml" "$DEST/"
+   cp -R "${PKG:?}"/CASE-* "$DEST/"
    printf 'evaluations: []\n' > "$DEST/scoreboard.yaml"
    ```
 
    Preserve the package's metadata, including its version, localized text, `last_update` and `[author]`, and all case files, including `task_config.toml`. Set the manifest's `id` if it was absent. Replace its `[origin]` table (do not append a second table): for a repository source, use `kind = "git"`, `url` (the supplied link), `ref` (the pinned commit), `path` (the repository folder) and `imported_at` (the import time in ISO 8601). For a local source, use `kind = "zip"` and `imported_at`. Never bring over `scoreboard.yaml` or `.jobs/` from the source.
-6. **Verify and report.** Read the copied manifest, count the case folders and check their files against the source. Confirm the scoreboard contains `evaluations: []`. Report the id, title, version, case count, destination and recorded source, including any companion package. Remove the temporary directory you created. Importing does not start an evaluation; run one only if the user requests it.
+6. **Verify and report.** Read the copied manifest, count the case folders and check their files against the source. Confirm the scoreboard contains `evaluations: []`. Report the id, title, version, case count, destination and recorded source, including any companion package. Leave the temporary directory: the system clears it. Importing does not start an evaluation; run one only if the user requests it.
 
 ## Exporting a package
 

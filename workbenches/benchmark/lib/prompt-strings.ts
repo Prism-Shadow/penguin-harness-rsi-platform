@@ -183,7 +183,7 @@ export const EN_PROMPTS: PromptTable = {
     [
       "If the `benchmark-design` Skill is available, read the import instructions in `reference/package.md`. For a repository, use `git ls-remote` to pin the branch or tag to a 40-character commit and fetch the selected package. Extract a local zip into a temporary directory first.",
       'Check `benchmark_config.toml` (`status = "published"`) and every `CASE-*/statement/README.md` and `CASE-*/rubric/README.md`. Read all files; refuse symlinks, executables and unrelated content.',
-      `Copy the manifest and \`CASE-*/\` folders directly into the Self-Evolution Workbench's Benchmark folder BENCHMARK_DIR, \`${benchmarksDir}/<id>/\`, preserving the package's id, version and cases. Do not copy its \`scoreboard.yaml\` or \`.jobs/\`. Create \`scoreboard.yaml\` containing \`evaluations: []\`.`,
+      `With the copy commands of \`reference/package.md\` as they stand, copy the manifest and \`CASE-*/\` folders into the Self-Evolution Workbench's Benchmark folder BENCHMARK_DIR, \`${benchmarksDir}/<id>/\`, preserving the package's id, version and cases. Delete no folder yourself. Do not copy its \`scoreboard.yaml\` or \`.jobs/\`. Create \`scoreboard.yaml\` containing \`evaluations: []\`.`,
       'Update `[origin]`: for a repository, set `kind = "git"` and record `url`, `ref` (the commit), `path` and `imported_at`; for a local source, set `kind = "zip"` and the import time. Ask me before overwriting an existing directory. Never replace a Benchmark while it is being evaluated.',
       "Verify the copied manifest and case count, then report the id, title, version, case count and path. Importing does not run an evaluation.",
     ].join("\n"),
@@ -288,7 +288,7 @@ export const ZH_PROMPTS: PromptTable = {
     [
       "若有 `benchmark-design` 技能，先读 `reference/package.md` 的导入说明。仓库来源先用 `git ls-remote` 将分支或标签固定到 40 位提交号，只获取所选包；本地 zip 先解压到临时目录。",
       '检查包内的 `benchmark_config.toml`（`status = "published"`）及各个 `CASE-*/statement/README.md`、`CASE-*/rubric/README.md`。读完所有文件，拒绝符号链接、可执行文件及无关内容。',
-      `在自进化工作台的 Benchmark 目录 BENCHMARK_DIR，即 \`${benchmarksDir}/<id>/\` 中直接复制清单和各个 \`CASE-*/\`，保留包的 id、版本与题目；不要复制上游的 \`scoreboard.yaml\` 或 \`.jobs/\`。新建 \`scoreboard.yaml\`，内容为 \`evaluations: []\`。`,
+      `在自进化工作台的 Benchmark 目录 BENCHMARK_DIR，即 \`${benchmarksDir}/<id>/\` 中，原样使用 \`reference/package.md\` 的复制命令，复制清单和各个 \`CASE-*/\`，保留包的 id、版本与题目；不要自行删除任何文件夹；不要复制上游的 \`scoreboard.yaml\` 或 \`.jobs/\`。新建 \`scoreboard.yaml\`，内容为 \`evaluations: []\`。`,
       '更新清单的 `[origin]`：仓库来源用 `kind = "git"`，记录 `url`、`ref`（提交号）、`path` 和 `imported_at`；本地来源用 `kind = "zip"` 与导入时间。目标目录已存在时先问我，未经同意不得覆盖；仍在评估的目录不得替换。',
       "核对复制后的清单和题数，报告 id、标题、版本、题数与路径。导入不运行评估。",
     ].join("\n"),

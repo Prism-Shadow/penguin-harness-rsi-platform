@@ -402,3 +402,8 @@ export interface OptimizationRecord {
 export interface OptimizationsResponse {
   optimizations: OptimizationRecord[];
 }
+
+/** POST …/workspaces: the folder made, absolute. */
+export interface WorkspaceResponse {
+  workspace: string;
+}

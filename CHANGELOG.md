@@ -14,7 +14,7 @@ The default loop used to keep a version when the score rose on the very cases it
 - The user is told the two scores on the held-back cases and how often such a lead is luck, or that no better version was found. A Benchmark's page lists its optimizations with the same words. With fewer than ten held-back answers nothing can be checked: the Agent is still optimized, and the report says that the score comes from the cases it practised on.
 - Optimize needs no baseline first and adds nothing to `scoreboard.yaml`; its records are in the Benchmark's `optimizations.json`. Runs per case default to 3, and the target is a practice score at which no further change is tried. Before Start the form names the most runs these settings allow and about what they cost at peak price. A test run in which the Agent opened the Benchmark's answers on the disk is thrown away and made again, and counts as wrong when it does so three times; the report says how often that was. The workbench makes each test run's Workspace itself, accepts a score only when the conversation it names worked there, and stops with the Agent put back when less than 1 GB is free on the disk. Scores that earlier optimizations wrote to scoreboards stay as they are.
 - New routes: `GET` and `POST …/api/runs`, `POST …/api/runs/:id/examples`, `/round` and `/finish`, `GET …/api/runs/:id`. `agent-evaluation` can return `items`, one mark per question, for a Rubric that is a list of separate questions.
-- The workbench is at `2027.01.02.1`, `agent-optimization` and `agent-evaluation` at `2027.01.02.1`, and `@penguinharness/default-rsi-toolkit` at 0.2.21. The papers' toolkits are unchanged.
+- `agent-optimization` is at `2027.01.02.1` and `agent-evaluation` at `2027.01.02.4`.
 
 - 默认优化此前在调优所用的同一批案例上分数提高就保留新版本，并把这个分数告诉用户。现在由工作台执行循环，负责优化的智能体只写改动。
 - 约一半案例按固定规则留出。负责优化的智能体只拿到其余案例（练习案例）的副本，不知道 Benchmark 在哪里、哪些案例被留出，也不知道任何一个留出案例的得分。
@@ -23,6 +23,20 @@ The default loop used to keep a version when the score rose on the very cases it
 - 用户看到的是留出案例上的前后得分与这样的领先有多常只是运气，或「没有找到更好的版本」；Benchmark 页面以同样的说法列出每次优化。留出的答案不足 10 个时无法检验：仍可优化，报告会说明分数来自它练习过的案例。
 - 优化不再要求先有基线，也不再写入 `scoreboard.yaml`，记录在 Benchmark 的 `optimizations.json`。每题运行次数缺省为 3；目标分数是练习案例上达到即不再改动的分数。「开始」之前，表单写明这些设置最多评测多少次、按高峰价约多少钱。被测 Agent 在磁盘上翻看了 Benchmark 答案的那次测试作废重测，三次都翻看则按答错计，报告写明有几次。每次测试的 Workspace 由工作台自己建立，只有所报的对话确实在其中运行过，分数才算数；磁盘剩余不足 1 GB 时停止优化并还原 Agent。以往优化写入记分的分数原样保留。
 - 新增接口 `GET`、`POST …/api/runs`，`POST …/api/runs/:id/examples`、`/round`、`/finish` 与 `GET …/api/runs/:id`。评分细则是一串独立小题时，`agent-evaluation` 可逐题返回 `items`。
+
+### Self-Evolution Workbench
+
+- **A scoring Agent no longer copies files.** To evaluate an Agent, the Agent that scores copied each case into a new Workspace with a shell command of its own. One in about 1,100 wrote a blank before a slash (`cp -r <case>/statement / <workspace>/`), which copied the whole disk, keys among it, to where the tested Agent works, until the disk was full. The workbench now makes the Workspace: `POST …/workspaces` takes the ids of the Agent, the Benchmark and the case, no path, copies the case's Statement alone into a new folder of that Agent, and refuses a link. The `agent-evaluation` Skill and the evaluation reference of all nine paper toolkits ask for it and give the evaluation up when they get no Workspace.
+- **Check your disk** if an evaluation ever filled it: look for very large folders in `agents/<agent>/workspaces/` of the Project and delete them.
+- A Statement that holds a symbolic link can no longer be evaluated; a package never may hold one.
+- The other Skills of the workbench delete no folder either. Replacing a Benchmark on import goes through the workbench's `DELETE …/benchmarks/:benchmarkId`, and temporary folders stay where they are. `benchmark-design` is at `2027.01.02.1`.
+- The workbench is at `2027.01.02.4`. The toolkits need this workbench version for their Workspace cases.
+
+- **评分的 Agent 不再复制文件。** 评估时，负责评分的 Agent 用自己写的命令把每道题复制到新的 Workspace。约 1,100 次中有 1 次在斜杠前多写了一个空格（`cp -r <case>/statement / <workspace>/`），结果把整块磁盘（含密钥）复制到被测 Agent 工作的地方，直到磁盘写满。现在由工作台建立 Workspace：`POST …/workspaces` 只接收 Agent、Benchmark 与题目的 id，不接收路径，只把该题的题干复制到该 Agent 的新文件夹，遇到链接即拒绝。`agent-evaluation` 技能与九个论文工具包的评测说明都改为调用它，拿不到 Workspace 就放弃这次评测。
+- 如果评估曾经写满磁盘，**请检查**该 Project 的 `agents/<agent>/workspaces/` 下是否有特别大的文件夹，并将其删除。
+- 题干中含有符号链接的题目不再能评估；Benchmark 包本来就不允许包含链接。
+- 工作台的其他技能也不再删除任何文件夹：导入时替换 Benchmark 改由工作台的 `DELETE …/benchmarks/:benchmarkId` 删除旧目录，临时文件夹留在原处。`benchmark-design` 版本为 `2027.01.02.1`。
+- 工作台版本为 `2027.01.02.4`。各工具包评测 Workspace 类题目时需要这一版本的工作台。
 
 ## [0.2.2] — 2026-12-23
 

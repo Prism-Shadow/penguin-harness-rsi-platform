@@ -537,7 +537,8 @@ export class BenchmarkStore {
     return readFolderFile(materialRoot, rel, options);
   }
 
-  private async caseMaterialRoot(
+  /** The real folder of a case's material; a 404 where there is none, or a link stands for it. */
+  async caseMaterialRoot(
     benchmarkId: string,
     caseId: string,
     material: CaseMaterial,

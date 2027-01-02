@@ -7,11 +7,13 @@
 import path from "node:path";
 import type { WorkbenchHost } from "@prismshadow/penguin-server/plugin";
 import type { ModelRef } from "../api.js";
+import { makeWorkspace } from "../test-workspace.js";
+import { WorkbenchError } from "../errors.js";
 import { parse } from "../yaml.js";
 import type { CaseRun, Scores } from "./accept.js";
 import { AnswerKey } from "./answer-key.js";
 import { needRoom } from "./disk.js";
-import { makeWorkspace, ranIn } from "./workspace.js";
+import { ranIn } from "./workspace.js";
 
 /** What every run of one measurement has in common. */
 export interface MeasureTarget {
@@ -158,8 +160,12 @@ async function scoreOne(
     await needRoom(target.agentDir);
     const workspace = target.harbor
       ? null
-      : await makeWorkspace(target.agentDir, path.join(target.benchmarkDir, caseId)).catch(() => {
-          throw new MeasureFailed("The Workspace for a case could not be made.");
+      : await makeWorkspace(
+          target.agentDir,
+          path.join(target.benchmarkDir, caseId, "statement"),
+        ).catch((error: unknown) => {
+          const why = error instanceof WorkbenchError ? ` ${error.message}` : "";
+          throw new MeasureFailed(`The Workspace for a case could not be made.${why}`);
         });
     const { sessionId } = await host.createSession({
       model: target.judge,

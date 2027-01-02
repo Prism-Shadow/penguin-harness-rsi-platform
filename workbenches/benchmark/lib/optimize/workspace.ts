@@ -1,20 +1,9 @@
 /**
- * The Workspace of one test run (PRFC-0061). The workbench makes it, so the worker that scores the
- * run copies nothing; and as no two runs share one, it also tells whose conversation a worker
- * scored.
+ * Whose conversation a worker scored (PRFC-0061): no two runs share a Workspace
+ * (../test-workspace.ts), so the one that worked in this run's is this run's.
  */
-import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import path from "node:path";
 import { traceOf } from "./conversations.js";
-
-/** A new Workspace of the Agent in `agentDir` that holds the case's Statement; its real path. */
-export async function makeWorkspace(agentDir: string, caseDir: string): Promise<string> {
-  // The name says nothing about the case to the Agent that works in it.
-  const dir = path.join(agentDir, "workspaces", `eval-${randomBytes(4).toString("hex")}`);
-  await fs.cp(path.join(caseDir, "statement"), dir, { recursive: true, verbatimSymlinks: true });
-  return fs.realpath(dir);
-}
 
 /** Whether the Agent's conversation `sessionId` worked in `workspace`. */
 export async function ranIn(

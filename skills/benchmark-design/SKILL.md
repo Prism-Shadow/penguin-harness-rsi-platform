@@ -1,7 +1,7 @@
 ---
 name: benchmark-design
 description: Design and calibrate a multi-Case capability Benchmark and establish a traceable Formal Baseline, or import a published Benchmark package.
-version: 2026.11.27.1
+version: 2027.01.02.1
 ---
 
 # Benchmark Design
@@ -208,6 +208,6 @@ Every Run and Case score is on the fixed `0..100` scale. Do not write `max_score
 
 Report the Benchmark path, configuration, Agent State version, Evaluation average and Case Run scores, Test Session ids, and known limitations. Include one compact row per Pilot iteration with its score, diagnosed capability gap, difficulty adjustment, and freeze or stop decision. Identify which one-Run-per-Case Pilot result was recorded as the Formal Baseline.
 
-After the accepted Formal Baseline is recorded, delete the temporary lowest-revision copy and other Builder calibration scaffolding. Keep the frozen Benchmark, Scoreboard, evaluation Workspaces, and score-linked Traces.
+After the accepted Formal Baseline is recorded, leave the temporary lowest-revision copy and other Builder calibration scaffolding where they are, and name their folder in the report. Delete no folder yourself. Keep the frozen Benchmark, Scoreboard, evaluation Workspaces, and score-linked Traces.
 
 Do not reveal Rubrics, Gold answers, latent rules, per-item scores, or private scoring information. Stop after reporting the Baseline; do not modify the Test Agent or begin optimization.

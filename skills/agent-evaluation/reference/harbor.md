@@ -38,7 +38,7 @@ The agent that fans out the cells performs steps 1–10 once, before its first `
    ```
 
 3. **Ready already?** When `$CHECKOUT/.penguin-ready` exists, the checkout is complete: use it, and go to step 7. A `$CHECKOUT` without that file was not made by these steps: leave it alone; a caller tells the user, a worker returns `evaluation_failed`.
-4. **Lock.** `mkdir -p "$CHECKOUT_ROOT"`, then `mkdir "$CHECKOUT.lock"`: it succeeds for exactly one process. Any other checks every 10 seconds until `$CHECKOUT/.penguin-ready` exists (then uses the checkout) or the lock is gone (then tries to take it). A lock older than 60 minutes with no ready checkout is stale: remove it and take it.
+4. **Lock.** `mkdir -p "$CHECKOUT_ROOT"`, then `mkdir "$CHECKOUT.lock"`: it succeeds for exactly one process. Any other checks every 10 seconds until `$CHECKOUT/.penguin-ready` exists (then uses the checkout) or the lock is gone (then tries to take it). A lock older than 60 minutes with no ready checkout is stale: `rmdir` it and take it.
 5. **Build the checkout beside it,** never in it, holding the lock. Fetch the commit as the run rules do, the archive first:
 
    ```bash
@@ -48,7 +48,7 @@ The agent that fans out the cells performs steps 1–10 once, before its first `
    ```
 
    For another host, or when the archive fails, start again from a fresh empty `$TMP` with git: `git -C "$TMP" init -q && git -C "$TMP" fetch -q --depth 1 "<REPO>" "$SHA" && git -C "$TMP" checkout -q FETCH_HEAD`. Then, inside `$TMP`, `uvx --from harbor==<HARBOR_VERSION> harbor --version` downloads and caches the pinned Harbor (nothing is installed globally). There is no setup step: the repository commits every task directory. Run Harbor and its Python only from inside a checkout, never from the home directory, where a stray Python file can shadow the standard library.
-6. **Publish,** in one rename: `touch "$TMP/.penguin-ready"`, then `[ -e "$CHECKOUT" ] || mv "$TMP" "$CHECKOUT"`, then `[ ! -e "$TMP" ] || rm -r "$TMP"` (nothing is left there unless another process published first) and `rmdir "$CHECKOUT.lock"`. When a step fails before this, remove `$TMP` and the lock: no checkout is ever seen half-made. Delete with `rm -r`, never `rm -rf`: PenguinHarness's default command policy holds any command that contains a recursive force delete, the whole command with it, until a person allows it, and an unattended Session refuses it.
+6. **Publish,** in one rename: `touch "$TMP/.penguin-ready"`, then `[ -e "$CHECKOUT" ] || mv "$TMP" "$CHECKOUT"`, then `rmdir "$CHECKOUT.lock"`. When a step fails before this, only `rmdir` the lock: no checkout is ever seen half-made, and the `.fetch-…` folder left behind is in the cache, for a person to clear. Delete no folder yourself: one wrong blank in such a command deletes the user's files.
 7. **Run rules and adapter.** For a shared adapter link to `main`, the caller resolves `ADAPTER_SHA` once per experiment from the first column of `git ls-remote --exit-code https://github.com/Prism-Shadow/penguin-harness-benchmark.git refs/heads/main`. If the link specifies a full commit, use it directly. Pass the resolved commit to each worker in its prompt alongside the protocol request, including on retries. Cache the adapter checkout at `$CHECKOUT_ROOT/adapters/$ADAPTER_SHA`, separately from full task checkouts. Create the parent directory and reuse the lock, ready marker and atomic publish in steps 3–6 for this destination. When preparing its empty temporary directory, fetch only the adapter files:
 
    ```bash

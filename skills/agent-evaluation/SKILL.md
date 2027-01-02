@@ -1,7 +1,7 @@
 ---
 name: agent-evaluation
 description: Run one specified Test Agent on one specified Benchmark Case exactly once, privately score that execution, and return one protocol result.
-version: 2027.01.02.2
+version: 2027.01.02.4
 ---
 
 # Agent Evaluation
@@ -60,7 +60,17 @@ Reject path traversal, symlink escape, or any resolved path outside the requeste
 
 Require `agent_state/system_config.yaml`, `benchmark_config.toml`, `<case_id>/statement/README.md`, and `<case_id>/rubric/README.md`. Return `benchmark_invalid` when `benchmark_config.toml` says `status = "failed"`: a Benchmark whose calibration failed is not evaluated. Treat `run` only as the caller-owned label for this evaluation and return it unchanged; do not read or validate the total Run count. The top-level Agent State `version`, defaulting to 1, must equal `expected_version`; otherwise return `version_changed`. Read and snapshot `model.thinking_level` from this Target Agent config, using the normal Agent-config default `medium` only when the field is absent. This configured value is the evaluation `thinking_level`; do not require or read thinking metadata from a Trace.
 
-Before launch, note the checksums of the files under the Case's `statement/` and `rubric/` directories. Require a usable Rubric whose scoring items total exactly 100 points. When the request has a `workspace`, use it as it is and copy nothing. Otherwise create a unique Workspace under `<test_agent_dir>/workspaces/`, resolve it to an absolute canonical path, verify that it is under that directory, and copy only `statement/` into it. Other workers run beside you: write notes only to your own Session's scratchpad, never to `/tmp`. The Test Agent may see the Statement and its own State, but never the Rubric, Gold answers, scoring rules, or Evaluator reasoning.
+Before launch, note the checksums of the files under the Case's `statement/` and `rubric/` directories. Require a usable Rubric whose scoring items total exactly 100 points.
+
+When the request has a `workspace`, use it as it is. Otherwise have the workbench make one. `<workbench_agent_id>` is the folder after `agents/` in `BENCHMARK_DIR`, and the variables are in your environment:
+
+```bash
+curl -sS --noproxy '*' -H "Authorization: Bearer $PENGUIN_API_TOKEN" -H "Content-Type: application/json" \
+  "$PENGUIN_API_URL/api/projects/$PENGUIN_PROJECT_ID/agents/<workbench_agent_id>/workbenches/benchmark/api/workspaces" \
+  -d '{"test_agent_id": "<test_agent_id>", "benchmark_id": "<benchmark_id>", "case_id": "<case_id>"}'
+```
+
+It answers `{"workspace": "<absolute path>"}`: a new folder under `TEST_AGENT_DIR/workspaces/` with the Statement in it and nothing else. On any other answer return `evaluation_failed`. For such a Case you copy, move and delete nothing yourself: no `cp`, `mv`, `rm` or the like, on any path. Other workers run beside you: write notes only to your own Session's scratchpad, never to `/tmp`. The Test Agent may see the Statement and its own State, but never the Rubric, Gold answers, scoring rules, or Evaluator reasoning.
 
 ## Cases run outside a Workspace
 

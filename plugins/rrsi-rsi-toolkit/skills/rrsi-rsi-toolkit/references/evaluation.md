@@ -109,7 +109,15 @@ Retain which counts were unavailable. If C is unavailable for either candidate o
 You evaluate one requested execution unit. Do not spawn another evaluation worker, write SCOREBOARD or modify the frozen candidate or Benchmark. Run the target's recorded build and State. Return the protocol YAML without narration, headings, fences or private scoring details.
 
 1. Validate the request and read `harness_record`; its frozen State version must equal `expected_version`. Require `STATE/system_config.yaml`, `benchmark_config.toml`, and each requested Case's `statement/README.md` and `rubric/README.md`; `status = "failed"` is `benchmark_invalid`. Snapshot the model settings and statement/rubric files. Use the Benchmark's score normalization and aggregation weights; store each trial's normalized score on 0..100 and its weight (1 for equally weighted trials).
-2. **Workspace cases.** Create a unique Workspace under `TARGET/workspaces/`, resolve it to an absolute canonical path under that directory, and copy only `statement/` into it. The Target may see the statement and its own State, never the rubric. Grouped cases follow the Benchmark's shared-workspace and execution instructions. For an independent case, run one foreground execution as separate shell statements in this order:
+2. **Workspace cases.** Have the Self-Evolution Workbench make the Workspace, with the variables of your environment:
+
+   ```bash
+   curl -sS --noproxy '*' -H "Authorization: Bearer $PENGUIN_API_TOKEN" -H "Content-Type: application/json" \
+     "$PENGUIN_API_URL/api/projects/$PENGUIN_PROJECT_ID/agents/<workbench_agent_id>/workbenches/benchmark/api/workspaces" \
+     -d '{"test_agent_id": "<test_agent_id>", "benchmark_id": "<benchmark_id>", "case_id": "<case_id>"}'
+   ```
+
+   It answers `{"workspace": "<absolute path>"}`: a new folder under `TARGET/workspaces/` with the statement alone. `<workbench_agent_id>` is the folder after `agents/` in `BENCHMARK`. Without that answer the cell is `evaluation_failed`: never make or fill a Workspace with commands of your own. The Target may see the statement and its own State, never the rubric. Grouped cases follow the Benchmark's shared-workspace and execution instructions. For an independent case, run one foreground execution as separate shell statements in this order:
 
 ```bash
 PROJECT_DIR="<supplied_project_dir>"
