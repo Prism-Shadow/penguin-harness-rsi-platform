@@ -367,6 +367,16 @@ describe("a run cut short", () => {
     expect(await filesUnder(path.join(next.host.dataPaths().stateDir, "runs"))).toEqual([]);
   });
 
+  it("by the deletion of its conversation is closed, the Agent at its last version taken", async () => {
+    const b = await bench(20, learns);
+    const { id } = await b.start();
+    await b.write("THE RULE");
+    await b.ask(id, "round", { change: "Added the rule." });
+    b.agents.optimizerStatus = "deleted";
+    await vi.waitFor(async () => expect((await b.last()).outcome).toBe("none"));
+    expect(await b.agentsMd()).toBe(AGENTS_MD);
+  });
+
   it("by a conversation that ends too soon is brought to its end, and the conversation told the report", async () => {
     const b = await bench(20, learns);
     const { id } = await b.start();

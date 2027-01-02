@@ -96,6 +96,8 @@ interface Run {
   stop: AbortController;
   timer: ReturnType<typeof setInterval>;
   unfollow: () => void;
+  /** Looks in a row that found the conversation over and nothing under way. */
+  idle: number;
   /** Whether the conversation was told to go on and has asked nothing since. */
   reminded: boolean;
   closed: boolean;
@@ -110,6 +112,8 @@ interface Kept {
   stateDir: string;
 }
 
+/** Looks before an idle conversation counts as over: a request that just ended may still wake it. */
+const IDLE_LOOKS = 15;
 const PARALLEL = 8;
 const PARALLEL_HARBOR = 4;
 const RUN_FILE = "run.json";
@@ -176,9 +180,7 @@ export class Optimizations {
   async start(request: OptimizationRequest, facts: BenchmarkFacts): Promise<Progress> {
     const agentDir = path.join(this.projectDir, "agents", request.agentId);
     const stateDir = path.join(agentDir, "agent_state");
-    try {
-      this.host.sessionStatus(request.sessionId);
-    } catch {
+    if (!this.exists(request.sessionId)) {
       throw badRequest("session_id is not a conversation of this Project.");
     }
     const config = await stateFacts(stateDir).catch(() => {
@@ -241,6 +243,7 @@ export class Optimizations {
       stop: new AbortController(),
       timer: setInterval(() => void this.watch(run), this.pollMs),
       unfollow: () => {},
+      idle: 0,
       reminded: false,
       closed: false,
     };
@@ -372,10 +375,12 @@ export class Optimizations {
     run.reminded = false;
     // A subscription ends by itself once its conversation has sat idle, so each request renews it.
     run.unfollow();
-    run.unfollow = this.host.subscribe(run.request.sessionId, (record) => {
-      // The user's Stop, the only thing that aborts a conversation: nothing more is spent.
-      if (record.payload.type === "abort" && (record.origin?.length ?? 0) === 0) run.stop.abort();
-    });
+    if (this.exists(run.request.sessionId)) {
+      run.unfollow = this.host.subscribe(run.request.sessionId, (record) => {
+        // The user's Stop, the only thing that aborts a conversation: nothing more is spent.
+        if (record.payload.type === "abort" && (record.origin?.length ?? 0) === 0) run.stop.abort();
+      });
+    }
     const say = (line: string) => progress.say(line);
     void job(say)
       .catch(async (error: unknown) => {
@@ -650,16 +655,21 @@ export class Optimizations {
    * conversation gets the report to pass on.
    */
   private async watch(run: Run): Promise<void> {
-    if (run.busy || run.closed || this.disposed) return;
+    if (run.busy || run.closed || this.disposed) {
+      run.idle = 0;
+      return;
+    }
     const { sessionId } = run.request;
     try {
-      if (run.stop.signal.aborted) {
+      if (run.stop.signal.aborted || !this.exists(sessionId)) {
         this.work(run, (say) => this.close(run, "cut_short", say));
         return;
       }
-      if (this.host.sessionStatus(sessionId) !== "idle") return;
+      if (this.host.sessionStatus(sessionId) !== "idle") run.idle = 0;
+      if (++run.idle < IDLE_LOOKS) return;
       if ((await this.host.sessionResult(sessionId)).status === "running") return;
       if (run.busy || run.closed || this.disposed || run.stop.signal.aborted) return;
+      run.idle = 0;
       if (!run.reminded) {
         run.reminded = true;
         await this.tell(
@@ -677,6 +687,15 @@ export class Optimizations {
       });
     } catch (error) {
       this.host.log(`optimization ${run.record.id}: ${String(error)}`);
+    }
+  }
+
+  private exists(sessionId: string): boolean {
+    try {
+      this.host.sessionStatus(sessionId);
+      return true;
+    } catch {
+      return false;
     }
   }
 

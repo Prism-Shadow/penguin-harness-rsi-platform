@@ -53,6 +53,7 @@ export class Agents {
     },
     sessionStatus: (sessionId) => {
       if (sessionId !== OPTIMIZER) throw new Error(`no such session: ${sessionId}`);
+      if (this.optimizerStatus === "deleted") throw new Error(`no such session: ${sessionId}`);
       return this.optimizerStatus;
     },
     sessionResult: async (sessionId) =>
