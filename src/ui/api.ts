@@ -32,6 +32,7 @@ import type {
   TaskRecordRequest,
   TaskRecordResponse,
   TasksResponse,
+  WorkbenchModel,
 } from "../api";
 import type { PageAddress } from "./frame-facts";
 
@@ -215,7 +216,12 @@ export interface SkillsView {
 /** `GET /api/projects/:p/models`, as far as this page reads it. */
 export interface ModelsView {
   defaultModel?: ModelRef;
-  models: Array<{ provider: string; modelId: string; displayName?: string }>;
+  models: Array<{
+    provider: string;
+    modelId: string;
+    displayName?: string;
+    pricing?: WorkbenchModel["pricing"];
+  }>;
 }
 
 /** One plugin of `GET /api/plugins`, as far as this page reads it. */

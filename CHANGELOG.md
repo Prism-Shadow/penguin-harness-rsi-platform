@@ -12,7 +12,7 @@ The default loop used to keep a version when the score rose on the very cases it
 - The first version tried is the Agent with the practice cases and their right answers in its `AGENTS.md`, or in a `past-cases` Skill when they are long. The Agent's own changes come after it, one a round. Practice scores of an Agent that holds such answers are taken in two halves, each without its own.
 - A version is taken when it leads on the practice cases, scores higher on the held-back ones, and a lead that large comes by luck in at most 20 of 100 tries. The held-back cases are asked at most twice a run, and the starting version as often as the new one. Otherwise `AGENTS.md`, `skills/` and `system_config.yaml` are put back to the byte, also after Stop, a restart or a conversation that ends too soon.
 - The user is told the two scores on the held-back cases and how often such a lead is luck, or that no better version was found. A Benchmark's page lists its optimizations with the same words. With fewer than ten held-back answers nothing can be checked: the Agent is still optimized, and the report says that the score comes from the cases it practised on.
-- Optimize needs no baseline first and adds nothing to `scoreboard.yaml`; its records are in the Benchmark's `optimizations.json`. Runs per case default to 3, and the target is a practice score at which no further change is tried. Scores that earlier optimizations wrote to scoreboards stay as they are.
+- Optimize needs no baseline first and adds nothing to `scoreboard.yaml`; its records are in the Benchmark's `optimizations.json`. Runs per case default to 3, and the target is a practice score at which no further change is tried. Before Start the form names the most runs these settings allow and about what they cost at the models' list prices. Scores that earlier optimizations wrote to scoreboards stay as they are.
 - New routes: `GET` and `POST …/api/runs`, `POST …/api/runs/:id/examples`, `/round` and `/finish`, `GET …/api/runs/:id`. `agent-evaluation` can return `items`, one mark per question, for a Rubric that is a list of separate questions.
 - The workbench is at `2027.01.02.1`, `agent-optimization` and `agent-evaluation` at `2027.01.02.1`, and `@penguinharness/default-rsi-toolkit` at 0.2.21. The papers' toolkits are unchanged.
 
@@ -21,7 +21,7 @@ The default loop used to keep a version when the score rose on the very cases it
 - 第一个候选版本是把练习案例与正确答案写进 `AGENTS.md`（较长时写进 `past-cases` 技能），随后才是它自己的改动，每轮一个。智能体带有这些答案时，练习分分两半测，每一半都不带自己的答案。
 - 练习案例上领先、留出案例上得分更高、且这样的领先 100 次里至多 20 次出自运气，才采用新版本。一次运行最多验收两次，新旧版本测同样多遍。否则 `AGENTS.md`、`skills/` 与 `system_config.yaml` 逐字节还原；按下停止、重启或对话提前结束时同样还原。
 - 用户看到的是留出案例上的前后得分与这样的领先有多常只是运气，或「没有找到更好的版本」；Benchmark 页面以同样的说法列出每次优化。留出的答案不足 10 个时无法检验：仍可优化，报告会说明分数来自它练习过的案例。
-- 优化不再要求先有基线，也不再写入 `scoreboard.yaml`，记录在 Benchmark 的 `optimizations.json`。每题运行次数缺省为 3；目标分数是练习案例上达到即不再改动的分数。以往优化写入记分的分数原样保留。
+- 优化不再要求先有基线，也不再写入 `scoreboard.yaml`，记录在 Benchmark 的 `optimizations.json`。每题运行次数缺省为 3；目标分数是练习案例上达到即不再改动的分数。「开始」之前，表单写明这些设置最多评测多少次、按模型牌价约多少钱。以往优化写入记分的分数原样保留。
 - 新增接口 `GET`、`POST …/api/runs`，`POST …/api/runs/:id/examples`、`/round`、`/finish` 与 `GET …/api/runs/:id`。评分细则是一串独立小题时，`agent-evaluation` 可逐题返回 `items`。
 
 ## [0.2.2] — 2026-12-23

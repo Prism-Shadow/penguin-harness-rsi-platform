@@ -477,6 +477,11 @@ export const zh = {
     sessionModelHint: "运行方法、读结果并做改动的模型，缺省为 Project 默认模型；它不是被测的模型",
     optimizeRunsHint: "新旧版本每道题各跑几次；次数多，更容易看出是真的变好还是运气",
     roundLimitField: "最多轮数",
+    /** Before Start: what the settings allow. `cost` is null when a model has no price. */
+    optimizeCost: (runs: number, cost: string | null): string =>
+      cost === null
+        ? `按这些设置最多评测 ${runs} 次；所选模型没有价格，无法估算费用`
+        : `按这些设置最多评测 ${runs} 次，约 ${cost}；案例越长越贵`,
     roundLimitHint: "AI 自己的改动最多几轮，每轮一个",
     targetScoreField: "目标分数",
     targetScoreHint: "练习案例上达到这个分数就不再改",
@@ -898,6 +903,10 @@ export const en: Strings = {
     optimizeRunsHint:
       "How many times the old and the new version each run every case; more runs tell a real gain from luck",
     roundLimitField: "Round limit",
+    optimizeCost: (runs: number, cost: string | null): string =>
+      cost === null
+        ? `At most ${runs} scored runs with these settings; no cost estimate, as a chosen model has no price`
+        : `At most ${runs} scored runs with these settings, about ${cost}; longer cases cost more`,
     roundLimitHint: "How many changes of its own AI may try, one a round",
     targetScoreField: "Target score",
     targetScoreHint: "No further change is tried once the practice cases reach this score",

@@ -39,7 +39,9 @@ import type {
 import { useAgentSkills } from "../agent-skills";
 import { useStrings, useWorkbench } from "../context";
 import { EVALUATION_SKILL, OPTIMIZATION_SKILL } from "../methods";
+import { formatMoney } from "../format";
 import { benchmarkTitle } from "../metrics";
+import { mostRuns, runCost } from "../optimize-cost";
 import { MAX_RUNS } from "./manual-create-dialog";
 import { ApprovalModeSelect, PromptPreview, StartFooter, useStartTask } from "./start-task";
 
@@ -141,6 +143,18 @@ export function UseDialog({
     testModel !== null &&
     (usesRuns ? runsValue !== null : repetitionsValue !== null) &&
     (tab === "evaluate" || !isDefaultMethod || (roundsValue !== null && targetValue !== null));
+
+  /** What the default method may take, told before Start. */
+  const costLine = (): string | null => {
+    if (!isDefaultMethod || runsValue === null || roundsValue === null) return null;
+    if (testModel === null || sessionModel === null) return null;
+    const most = mostRuns(benchmark.caseCount, runsValue, roundsValue);
+    const each = runCost(models, testModel, sessionModel, benchmark.evaluations);
+    return s.benchmark.optimizeCost(
+      most,
+      each === null ? null : formatMoney(most * each, wb.currency),
+    );
+  };
 
   const base = {
     benchmarkId: benchmark.id,
@@ -399,6 +413,7 @@ export function UseDialog({
                 </>
               )}
             </div>
+            {costLine() !== null && <p className="text-xs text-fg-muted">{costLine()}</p>}
             <ApprovalModeSelect value={approvalMode} onChange={setApprovalMode} />
             <Textarea
               label={s.benchmark.focusField}

@@ -10,6 +10,7 @@
  *   cases are not asked.
  * - However many rounds there are, the held-back cases are asked twice at most, and nothing the
  *   optimizer reads names one.
+ * - A run that uses everything it may asks as many runs as the form names before Start.
  * - Given past cases, a practice case is never run while the Agent holds its own answer.
  * - Given too few cases to hold ten answers back, all are practised on and the report says that
  *   nothing was checked; a few cases of many questions each can be checked.
@@ -26,6 +27,7 @@ import type {
   OptimizationRecord,
   OptimizationsResponse,
 } from "../../workbenches/benchmark/lib/api.js";
+import { mostRuns } from "../../src/ui/optimize-cost.js";
 import { Agents, OPTIMIZER, type Asked, type Outcome } from "../helpers/agents.js";
 import {
   createTestWorkbench,
@@ -249,6 +251,8 @@ describe("the held-back cases", () => {
     }
     text += await b.ask(id, "finish");
 
+    // All there is to ask: as many runs as the form names before Start.
+    expect(b.agents.asked).toHaveLength(mostRuns(20, 1, 3));
     const { heldBack, steps } = await b.last();
     expect(steps.map((step) => step.heldBack !== undefined)).toEqual([true, false, false, true]);
     for (const caseId of heldBack) {

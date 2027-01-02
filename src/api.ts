@@ -66,6 +66,8 @@ export interface WorkbenchBenchmarksResponse {
 export interface WorkbenchModel extends ModelRef {
   /** The display name, when the table gives one. */
   displayName?: string;
+  /** Its list price in USD per million tokens, when the table knows one. */
+  pricing?: { cacheRead: number; cacheWrite: number; output: number };
 }
 
 /** A conversation Agent of the Project (never the system Agent). */

@@ -9,6 +9,8 @@
  * - Given a last-evaluated model the Project no longer lists, the tested model is the default.
  * - Given the default loop, every case runs three times unless the person says otherwise, and it
  *   starts on a Benchmark with no evaluation yet: it measures both versions itself.
+ * - Before Start the form names the most runs these settings allow and about what they cost; no
+ *   cost where a chosen model has no price.
  * - Given a toolkit other than the default, the tab asks for test-set repetitions (3) in place of
  *   runs per case and sends them with the toolkit as the method, its Skill preselected;
  *   repetitions out of range are refused under the field and keep Start shut.
@@ -17,9 +19,11 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MergedEvaluation } from "../../src/api";
+import { formatMoney } from "../../src/ui/format";
 import { zh } from "../../src/ui/strings";
 import {
   FakeServer,
+  MODELS,
   NEW_SESSION,
   agentPath,
   benchmark,
@@ -124,6 +128,24 @@ describe("the Optimize tab", () => {
     await type(field(zh.benchmark.runsField), "5");
     const calls = await startedTask(server, await pressStart(server));
     expect(calls.prompt.body).toMatchObject({ kind: "optimize", runs: 5, targetScore: 100 });
+  });
+
+  it("names the runs and about the cost before Start, as the settings and the models have it", async () => {
+    const pricing = { cacheRead: 1, cacheWrite: 1, output: 1 };
+    await openUse([evaluation({ modelId: "m-a", cost: 0.7115 })], "optimize", {
+      models: {
+        ...MODELS,
+        models: MODELS.models.map((m) => (m.modelId === "m-c" ? m : { ...m, pricing })),
+      },
+    });
+
+    // Two cases, neither held back: 3 runs each for the start, the past cases and 3 rounds. One run
+    // is the answer at what the evaluation paid, and its scoring, 0.2885 at these prices.
+    expect(shows(zh.benchmark.optimizeCost(30, formatMoney(30)))).toBe(true);
+    await type(field(zh.benchmark.roundLimitField), "1");
+    expect(shows(zh.benchmark.optimizeCost(18, formatMoney(18)))).toBe(true);
+    await pick(zh.benchmark.sessionModel, "m-c · custom");
+    expect(shows(zh.benchmark.optimizeCost(18, null))).toBe(true);
   });
 
   it("asks a toolkit for test-set repetitions and sends them with the toolkit, its Skill preselected", async () => {
