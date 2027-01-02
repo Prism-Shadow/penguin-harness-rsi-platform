@@ -637,7 +637,7 @@ export const en: Strings = {
     title: "Optimizations",
     better: (before: string, after: string): string => `Held-back cases ${before} → ${after}`,
     betterDetail: (luck: number, units: number, runs: number): string =>
-      `${units} held-back answers, each version run ${runs} time(s); a lead like this comes by luck in about ${luck} of 100 tries`,
+      `${units} held-back answers, each version run ${runs === 1 ? "once" : `${runs} times`}; a lead like this comes by luck in about ${luck} of 100 tries`,
     unchecked: (before: string, after: string): string =>
       `Too few cases to check · practice cases ${before} → ${after}`,
     none: "No better version found",

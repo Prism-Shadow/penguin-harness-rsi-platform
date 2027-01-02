@@ -22,7 +22,7 @@ export function reportOf(r: OptimizationRecord, language: "en" | "zh"): string {
         : `Score on the held-back cases: ${points(result.before)} before, ${points(result.after)} after (of 100).`,
       zh
         ? `留出的 ${r.heldBack.length} 个案例共 ${units} 个答案，优化时没有用过；新旧版本各测了 ${r.runs} 遍。这样的领先，100 次里约有 ${inHundred(result.luck)} 次只是运气。`
-        : `The ${r.heldBack.length} held-back cases hold ${units} answers that were not used for the changes; the old and the new version each did them ${r.runs} time(s). A lead like this comes by luck in about ${inHundred(result.luck)} of 100 tries.`,
+        : `The ${r.heldBack.length} held-back cases hold ${units} answers that were not used for the changes; the old and the new version each did them ${r.runs === 1 ? "once" : `${r.runs} times`}. A lead like this comes by luck in about ${inHundred(result.luck)} of 100 tries.`,
       zh
         ? `Agent 现在是版本 ${to}（原为 ${from}）。`
         : `The Agent is now at version ${to} (it was ${from}).`,
