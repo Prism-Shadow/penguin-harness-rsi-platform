@@ -67,6 +67,7 @@ export async function loadContext(address: PageAddress, host: HostApi): Promise<
       ...(model.displayName !== undefined && model.displayName !== ""
         ? { displayName: model.displayName }
         : {}),
+      ...(model.pricing !== undefined ? { pricing: model.pricing } : {}),
     })),
     defaultModel:
       table.defaultModel !== undefined

@@ -10,10 +10,11 @@ A Benchmark is a folder named by its id (letters, digits, `_` and `-`) in the da
 │   ├── rubric/README.md      #   how a run is scored, 100 points; never shown to the Test Agent
 │   └── task_config.toml      #   optional, for a case run elsewhere (Harbor)
 ├── scoreboard.yaml           # this copy's evaluations (not package)
+├── optimizations.json        # this copy's optimizations (not package)
 └── .jobs/, …                 # this copy's run state (not package)
 ```
 
-`@penguinharness/rsi-workbench/format` reads and writes both files: `parseBenchmarkManifest`, `checkBenchmarkManifest`, `readBenchmarkManifest`, `writeBenchmarkManifest`, `parseScoreboard`, `nextDateVersion`.
+`@penguinharness/rsi-workbench/format` reads and writes the manifest and the scoreboard: `parseBenchmarkManifest`, `checkBenchmarkManifest`, `readBenchmarkManifest`, `writeBenchmarkManifest`, `parseScoreboard`, `nextDateVersion`.
 
 ## `benchmark_config.toml`
 
@@ -60,6 +61,10 @@ evaluations:
 ```
 
 The file's order is the evaluation sequence. The averages are written by the evaluating Agent and read as written: nothing recomputes, migrates or backfills them. An evaluation with a field out of shape (or a case or run out of shape) is dropped on its own; a file that is not YAML reads as no evaluations. Score averages keep two decimals, cost averages six, durations are integers. A Harbor trial records the trial's name as `session_id`.
+
+## `optimizations.json`
+
+What the default loop's optimizations of this copy came to, oldest first. The workbench alone writes it; an optimization adds nothing to the scoreboard. Each record holds the split (`practice`, `heldBack`), which later runs keep: a case once practised on is never held back. `steps` lists the versions tried, each with its comparison on the practice cases and, where it was made, on the held-back ones. `outcome` is `running`, `better` (a version was better on the held-back cases), `unchecked` (too few cases to hold ten answers back, decided on practice cases alone) or `none`. `result` is the comparison the user is told: `before` and `after` (0–100), `units` (the answers compared) and `luck` (how often chance alone gives such a lead, 0–1). `ended` is `complete` or `cut_short`.
 
 ## The zip package
 

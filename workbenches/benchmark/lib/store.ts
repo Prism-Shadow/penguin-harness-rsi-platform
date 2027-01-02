@@ -57,6 +57,7 @@ import { casePage } from "./api.js";
 import { packBenchmark, readBenchmarkArchive } from "./archive.js";
 import { listFolder, readFolderFile, type CaseFileContent } from "./case-files.js";
 import { WorkbenchError } from "./errors.js";
+import { OPTIMIZATIONS_FILE } from "./optimize/records.js";
 import { placeBenchmark } from "./place.js";
 
 const STATEMENT_TITLE_READ_BYTES = 64 * 1024;
@@ -197,7 +198,7 @@ export class BenchmarkStore {
 
   /**
    * A mark that changes whenever what `list` answers may have: a Benchmark added, removed or
-   * replaced, its manifest or its scoreboard written, a case folder added. It reads no file, so
+   * replaced, its manifest, scoreboard or optimizations written, a case folder added. It reads no file, so
    * the page can ask with every task read.
    */
   async revision(): Promise<string> {
@@ -209,6 +210,7 @@ export class BenchmarkStore {
         stampOf(benchDir),
         stampOf(path.join(benchDir, BENCHMARK_MANIFEST)),
         stampOf(path.join(benchDir, SCOREBOARD_FILE)),
+        stampOf(path.join(benchDir, OPTIMIZATIONS_FILE)),
       ]);
       hash.update(JSON.stringify([entry.name, ...stamps]));
     }
@@ -465,6 +467,13 @@ export class BenchmarkStore {
           : `${benchmarkId}.zip`,
       data: await packBenchmark(benchDir, manifest),
     };
+  }
+
+  /** Whether the case's statement says it is run with Harbor, each run in a container of its own. */
+  async runsThroughHarbor(benchmarkId: string, caseId: string): Promise<boolean> {
+    const readme = path.join(this.root, benchmarkId, caseId, "statement", "README.md");
+    const text = await readPlainText(readme).catch(() => "");
+    return /^## How this case is run$/m.test(text) && /\bharbor run\b/.test(text);
   }
 
   async listCases(benchmarkId: string, page?: number): Promise<BenchmarkCasesResponse> {

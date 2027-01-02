@@ -48,7 +48,9 @@ export interface EvaluateTailParams {
   modelId: string;
 }
 
-export interface OptimizeTailParams extends EvaluateTailParams {
+export interface OptimizeTailParams extends Omit<EvaluateTailParams, "benchmarkDir"> {
+  /** The Agent whose workbench runs the optimization. The Benchmark's folder is not named. */
+  workbenchAgentId: string;
   roundLimit: number;
   targetScore: number;
 }
@@ -147,19 +149,17 @@ export const EN_PROMPTS: PromptTable = {
     "`provider` / `model_id` and `thinking_level`. Change neither the tested agent nor the Benchmark. " +
     "Finish by reporting the total score, the per-case scores and the label the evaluation was recorded under.",
   optimizeTail: (p: OptimizeTailParams): string =>
-    "Use the `agent-optimization` Skill to improve the Test Agent against its frozen Benchmark.\n\n" +
-    `- test_agent_id: \`${p.targetAgentId}\`\n` +
+    "Use the `agent-optimization` Skill to improve the Agent below. Its workbench splits the cases, measures, decides and rolls back; you write the changes.\n\n" +
+    `- workbench_agent_id: \`${p.workbenchAgentId}\`\n` +
+    `- agent_id: \`${p.targetAgentId}\`\n` +
     `- benchmark_id: \`${p.benchmarkId}\`\n` +
-    `- BENCHMARK_DIR: \`${p.benchmarkDir}\`\n` +
-    `- runs: \`${p.runs}\`\n` +
     `- provider: \`${p.provider}\`\n` +
     `- model_id: \`${p.modelId}\`\n` +
-    `- desired_score: \`>=${p.targetScore}\`\n` +
-    `- candidate_round_limit: \`${p.roundLimit}\`\n\n` +
-    "Each round, state one falsifiable hypothesis from the current Reference and make one bounded change; evaluate the full Case × runs matrix through `run_subagent`, saying in every subagent's prompt to use the `agent-evaluation` Skill — never score a run yourself and never bypass that Skill; " +
-    "the Reference is the tested agent's complete evaluation of its current Agent State on the provider and model above, and every candidate is evaluated on that same provider, model_id and thinking_level; keep the version and append an evaluation carrying `agent_id`, `version`, `provider` / `model_id` and `thinking_level` " +
-    "to scoreboard.yaml only when the total score is strictly higher than the Reference, otherwise roll back. " +
-    "Finish by reporting the scores before and after, the retained version, and each round's change and decision.",
+    `- runs: \`${p.runs}\`\n` +
+    `- rounds: \`${p.roundLimit}\`\n` +
+    `- target: \`${p.targetScore}\`\n` +
+    "- language: `en`\n\n" +
+    "Nobody is there to answer a question. End with the report the workbench writes.",
   rsiOptimizeTail: (p: RsiOptimizeTailParams): string =>
     `Use the \`${p.skill}\` Skill to run its method on the Test Agent, starting from this Benchmark.\n\n` +
     `- test_agent_id: \`${p.targetAgentId}\`\n` +
@@ -183,7 +183,7 @@ export const EN_PROMPTS: PromptTable = {
     [
       "If the `benchmark-design` Skill is available, read the import instructions in `reference/package.md`. For a repository, use `git ls-remote` to pin the branch or tag to a 40-character commit and fetch the selected package. Extract a local zip into a temporary directory first.",
       'Check `benchmark_config.toml` (`status = "published"`) and every `CASE-*/statement/README.md` and `CASE-*/rubric/README.md`. Read all files; refuse symlinks, executables and unrelated content.',
-      `Copy the manifest and \`CASE-*/\` folders directly into the Self-Evolution Workbench's Benchmark folder BENCHMARK_DIR, \`${benchmarksDir}/<id>/\`, preserving the package's id, version and cases. Do not copy its \`scoreboard.yaml\` or \`.jobs/\`. Create \`scoreboard.yaml\` containing \`evaluations: []\`.`,
+      `With the copy commands of \`reference/package.md\` as they stand, copy the manifest and \`CASE-*/\` folders into the Self-Evolution Workbench's Benchmark folder BENCHMARK_DIR, \`${benchmarksDir}/<id>/\`, preserving the package's id, version and cases. Delete no folder yourself. Do not copy its \`scoreboard.yaml\` or \`.jobs/\`. Create \`scoreboard.yaml\` containing \`evaluations: []\`.`,
       'Update `[origin]`: for a repository, set `kind = "git"` and record `url`, `ref` (the commit), `path` and `imported_at`; for a local source, set `kind = "zip"` and the import time. Ask me before overwriting an existing directory. Never replace a Benchmark while it is being evaluated.',
       "Verify the copied manifest and case count, then report the id, title, version, case count and path. Importing does not run an evaluation.",
     ].join("\n"),
@@ -255,19 +255,17 @@ export const ZH_PROMPTS: PromptTable = {
     "然后只向 `scoreboard.yaml` 追加一条 evaluation，记上 `agent_id`、`version`、`provider` / `model_id` 与 `thinking_level` 作为标签。" +
     "不修改被测智能体，也不修改 Benchmark。结束时报告总分、各题分数与本条记录的标签。",
   optimizeTail: (p: OptimizeTailParams): string =>
-    "请使用 `agent-optimization` Skill，针对已冻结的 Benchmark 优化被测智能体。\n\n" +
-    `- test_agent_id：\`${p.targetAgentId}\`\n` +
+    "请使用 `agent-optimization` Skill 改进下面的智能体。案例划分、评测、取舍与还原由它的工作台完成，你负责写改动。\n\n" +
+    `- workbench_agent_id：\`${p.workbenchAgentId}\`\n` +
+    `- agent_id：\`${p.targetAgentId}\`\n` +
     `- benchmark_id：\`${p.benchmarkId}\`\n` +
-    `- BENCHMARK_DIR：\`${p.benchmarkDir}\`\n` +
-    `- runs：\`${p.runs}\`\n` +
     `- provider：\`${p.provider}\`\n` +
     `- model_id：\`${p.modelId}\`\n` +
-    `- desired_score：\`>=${p.targetScore}\`\n` +
-    `- candidate_round_limit：\`${p.roundLimit}\`\n\n` +
-    "每轮从当前 Reference 出发提出一个可证伪的假设、只做一个有界改动；通过 `run_subagent` 评测完整的 Case × runs 矩阵，每个子会话的 prompt 里都写明使用 `agent-evaluation` Skill——不要自己打分，也不要绕过这个技能；" +
-    "Reference 是被测智能体当前 Agent State 在上面这组 provider 与模型上的完整评估，每个候选都在同一组 provider、model_id 与 thinking_level 上评测；仅当总分严格高于 Reference 时保留该版本，" +
-    "并把记有 `agent_id`、`version`、`provider` / `model_id` 与 `thinking_level` 的 evaluation 追加到 scoreboard.yaml，否则回滚。" +
-    "结束时报告优化前后的分数、保留的版本号，以及每轮的改动与取舍。",
+    `- runs：\`${p.runs}\`\n` +
+    `- rounds：\`${p.roundLimit}\`\n` +
+    `- target：\`${p.targetScore}\`\n` +
+    "- language：`zh`\n\n" +
+    "过程中没有人回答提问。最后给出工作台写好的报告。",
   rsiOptimizeTail: (p: RsiOptimizeTailParams): string =>
     `请使用 \`${p.skill}\` 技能，从这套 Benchmark 出发对被测智能体运行它的方法。\n\n` +
     `- test_agent_id：\`${p.targetAgentId}\`\n` +
@@ -290,7 +288,7 @@ export const ZH_PROMPTS: PromptTable = {
     [
       "若有 `benchmark-design` 技能，先读 `reference/package.md` 的导入说明。仓库来源先用 `git ls-remote` 将分支或标签固定到 40 位提交号，只获取所选包；本地 zip 先解压到临时目录。",
       '检查包内的 `benchmark_config.toml`（`status = "published"`）及各个 `CASE-*/statement/README.md`、`CASE-*/rubric/README.md`。读完所有文件，拒绝符号链接、可执行文件及无关内容。',
-      `在自进化工作台的 Benchmark 目录 BENCHMARK_DIR，即 \`${benchmarksDir}/<id>/\` 中直接复制清单和各个 \`CASE-*/\`，保留包的 id、版本与题目；不要复制上游的 \`scoreboard.yaml\` 或 \`.jobs/\`。新建 \`scoreboard.yaml\`，内容为 \`evaluations: []\`。`,
+      `在自进化工作台的 Benchmark 目录 BENCHMARK_DIR，即 \`${benchmarksDir}/<id>/\` 中，原样使用 \`reference/package.md\` 的复制命令，复制清单和各个 \`CASE-*/\`，保留包的 id、版本与题目；不要自行删除任何文件夹；不要复制上游的 \`scoreboard.yaml\` 或 \`.jobs/\`。新建 \`scoreboard.yaml\`，内容为 \`evaluations: []\`。`,
       '更新清单的 `[origin]`：仓库来源用 `kind = "git"`，记录 `url`、`ref`（提交号）、`path` 和 `imported_at`；本地来源用 `kind = "zip"` 与导入时间。目标目录已存在时先问我，未经同意不得覆盖；仍在评估的目录不得替换。',
       "核对复制后的清单和题数，报告 id、标题、版本、题数与路径。导入不运行评估。",
     ].join("\n"),

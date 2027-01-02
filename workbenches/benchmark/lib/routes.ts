@@ -22,6 +22,14 @@
  *   GET    /prompt?kind=…  (or POST /prompt, the same fields as JSON)       what Start sends
  *   POST   /tasks                                       record a task the page started
  *   GET    /tasks[?benchmarkId=]                        the tasks recorded, newest first
+ *   GET    /runs?benchmarkId=                           the optimizations made on it, newest first
+ *   POST   /runs                                        start one (the optimizer's conversation asks
+ *                                                       this and the rest, PRFC-0061); each answers
+ *                                                       with text, written while the work goes on
+ *   POST   /runs/:runId/examples                        try the past cases it wrote down
+ *   POST   /runs/:runId/round                           try the change it made
+ *   POST   /runs/:runId/finish                          end the run and read the report
+ *   GET    /runs/:runId                                 what the last request said
  *   POST   /workspaces                                  a new Workspace of an Agent with a case's
  *                                                       Statement in it, for the Agent that runs
  *                                                       an evaluation: `{ test_agent_id,
@@ -39,6 +47,7 @@ import type {
   BenchmarkArchiveImportResponse,
   BenchmarkCreateResponse,
   CaseMaterial,
+  OptimizationsResponse,
   PromptResponse,
   TaskRecordResponse,
   TasksResponse,
@@ -49,6 +58,9 @@ import { badRequest, errorResponse, notFound } from "./errors.js";
 import { isValidId } from "./format/ids.js";
 import { benchmarkOf, parsePromptRequest, promptQueryBody, specOf } from "./prompt-request.js";
 import { benchmarkFolder, buildRequest } from "./prompts.js";
+import type { Optimizations } from "./optimize/optimizations.js";
+import type { Progress } from "./optimize/progress.js";
+import { parseOptimization } from "./optimize/request.js";
 import type { SeedUpdates } from "./seed-updates.js";
 import type { BenchmarkCaseInput, BenchmarkStore } from "./store.js";
 import { parseTaskRecord, type TaskLog } from "./task-log.js";
@@ -69,6 +81,7 @@ export interface RouteDeps {
   /** The seeds' later revisions, which the list offers and `…/seed` applies. */
   seedUpdates: SeedUpdates;
   tasks: TaskLog;
+  optimizations: Optimizations;
   /** The workbench's data folder (absolute), which the prompts name the Benchmarks under. */
   dataDir: string;
   log: (line: string) => void;
@@ -329,6 +342,55 @@ export function benchmarkRoutes(
     return { body: { tasks: tasks.list(benchmarkId), revision } satisfies TasksResponse };
   };
 
+  const told = (progress: Progress): WorkbenchResponse => ({
+    headers: { "content-type": "text/plain; charset=utf-8" },
+    stream: progress.read(),
+  });
+
+  const startRun = async (req: WorkbenchRequest): Promise<WorkbenchResponse> => {
+    const request = parseOptimization(jsonBody(req));
+    const benchmark = await store.get(request.benchmarkId);
+    if (benchmark === null) throw notFound(`Benchmark does not exist: ${request.benchmarkId}`);
+    if (benchmark.status !== "published") {
+      throw badRequest(`The Benchmark is not published: ${benchmark.status}.`);
+    }
+    const { cases } = await store.listCases(request.benchmarkId);
+    if (cases.length === 0) throw badRequest("The Benchmark has no cases.");
+    return told(
+      await deps.optimizations.start(request, {
+        caseIds: cases.map((c) => c.id),
+        harbor: await store.runsThroughHarbor(request.benchmarkId, cases[0]!.id),
+        versions: benchmark.evaluations
+          .filter((e) => e.agentId === request.agentId)
+          .map((e) => e.version)
+          .filter((version) => typeof version === "number"),
+      }),
+    );
+  };
+
+  const runRoute = async (
+    req: WorkbenchRequest,
+    runId: string,
+    action: string | undefined,
+  ): Promise<WorkbenchResponse | null> => {
+    const { optimizations } = deps;
+    if (req.method.toUpperCase() === "GET") {
+      return action === undefined ? told(optimizations.follow(runId)) : null;
+    }
+    if (action === "examples") return told(await optimizations.examples(runId));
+    if (action === "round") {
+      return told(await optimizations.round(runId, requireText(jsonBody(req), "change", 2000)));
+    }
+    if (action === "finish") return told(await optimizations.finish(runId));
+    return null;
+  };
+
+  const listRuns = async (req: WorkbenchRequest): Promise<WorkbenchResponse> => ({
+    body: {
+      optimizations: await deps.optimizations.list(requireValidId(req.query.benchmarkId)),
+    } satisfies OptimizationsResponse,
+  });
+
   /** Ids only: no path a model wrote ever decides what is copied, or where to. */
   const createWorkspace = async (req: WorkbenchRequest): Promise<WorkbenchResponse> => {
     const body = objectBody(jsonBody(req));
@@ -357,6 +419,11 @@ export function benchmarkRoutes(
     if (head === "tasks" && segments.length === 1) {
       if (method === "GET") return listTasks(req);
       if (method === "POST") return recordTask(req);
+    }
+    if (head === "runs" && (method === "GET" || method === "POST")) {
+      if (id === undefined) return method === "GET" ? listRuns(req) : startRun(req);
+      const answer = caseId === undefined ? await runRoute(req, id, sub) : null;
+      if (answer !== null) return answer;
     }
     if (head === "workspaces" && segments.length === 1 && method === "POST") {
       return createWorkspace(req);

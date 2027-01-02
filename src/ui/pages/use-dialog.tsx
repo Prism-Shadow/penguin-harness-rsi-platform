@@ -9,8 +9,7 @@
  * one tested last (else the Agent the list is filtered by, else the default). Two models are picked
  * apart: the conversation's, preset to the Project's default, and the one the tested agent runs on,
  * preset to the model of its latest scored evaluation here (else the Project's default) so a new
- * score joins that series; it follows the tested agent until it is picked by hand. The default
- * loop's baseline is the tested agent's newest score on the tested model.
+ * score joins that series; it follows the tested agent until it is picked by hand.
  *
  * Optimize first picks the method: the default loop or one RSI toolkit per plugin of the library
  * (the Project's view lists them). Any other toolkit follows its own Skill for what it trains and
@@ -18,7 +17,7 @@
  * test-set repetitions. With no toolkit listed the select says so and the tab is the default loop.
  * Mounted fresh per Benchmark.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   FieldHint,
   FieldLabel,
@@ -40,8 +39,9 @@ import type {
 import { useAgentSkills } from "../agent-skills";
 import { useStrings, useWorkbench } from "../context";
 import { EVALUATION_SKILL, OPTIMIZATION_SKILL } from "../methods";
-import { formatScore } from "../format";
-import { benchmarkTitle, defaultTargetScore, latestScoreOfAgent } from "../metrics";
+import { formatMoney } from "../format";
+import { benchmarkTitle } from "../metrics";
+import { mostRuns, runCost } from "../optimize-cost";
 import { MAX_RUNS } from "./manual-create-dialog";
 import { ApprovalModeSelect, PromptPreview, StartFooter, useStartTask } from "./start-task";
 
@@ -49,6 +49,9 @@ export type UseTab = "evaluate" | "optimize";
 
 /** How many complete passes over the test set a toolkit makes per reported State, by default. */
 export const DEFAULT_TEST_REPETITIONS = 3;
+
+/** Runs per case of an optimization, by default: fewer hardly tell a gain from luck. */
+export const DEFAULT_OPTIMIZE_RUNS = 3;
 
 const digits = (v: string) => v.replace(/[^\d]/g, "");
 const errorProp = (message: string | undefined) =>
@@ -98,14 +101,6 @@ export function UseDialog({
   /** The tested model picked by hand; null while it follows the tested agent. */
   const [testModelPick, setTestModelPick] = useState<ModelRef | null>(null);
   const testModel = testModelPick ?? lastScoredModel ?? defaultModel ?? null;
-  const baseline =
-    testModel === null
-      ? null
-      : latestScoreOfAgent(
-          benchmark.evaluations.filter((e) => sameModel(e, testModel)),
-          testAgentId,
-        );
-  const defaultTarget = defaultTargetScore(baseline?.score ?? null);
   const [evaluatorId, setEvaluatorId] = useState<string | null>(wb.defaultAgentId);
   const [optimizerId, setOptimizerId] = useState<string | null>(wb.defaultAgentId);
   const [sessionModel, setSessionModel] = useState<ModelRef | null>(defaultModel);
@@ -113,12 +108,13 @@ export function UseDialog({
   // Clamped: benchmark_config.toml is hand-editable, and a larger count there would open the
   // dialog on a field its own bound rejects.
   const [runs, setRuns] = useState(String(Math.min(benchmark.runs ?? 1, MAX_RUNS)));
+  const [optimizeRuns, setOptimizeRuns] = useState(
+    String(Math.min(Math.max(benchmark.runs ?? 1, DEFAULT_OPTIMIZE_RUNS), MAX_RUNS)),
+  );
   const [testRepetitions, setTestRepetitions] = useState(String(DEFAULT_TEST_REPETITIONS));
   const [note, setNote] = useState("");
   const [roundLimit, setRoundLimit] = useState("3");
-  const [targetScore, setTargetScore] = useState(String(defaultTarget));
-  /** The target follows the baseline until the field is edited by hand. */
-  const [targetTouched, setTargetTouched] = useState(false);
+  const [targetScore, setTargetScore] = useState("100");
   const [focus, setFocus] = useState("");
   const [methodPlugin, setMethodPlugin] = useState<string | null>(methods[0]?.plugin ?? null);
   const method: WorkbenchMethod | null =
@@ -126,10 +122,6 @@ export function UseDialog({
   const isDefaultMethod = method === null || method.kind === "default";
   const optimizerSkill = method?.skill ?? OPTIMIZATION_SKILL;
   const task = useStartTask(onClose);
-
-  useEffect(() => {
-    if (!targetTouched) setTargetScore(String(defaultTarget));
-  }, [defaultTarget, targetTouched]);
 
   const skillsOf = {
     evaluator: useAgentSkills(wb.skills, evaluatorId),
@@ -139,7 +131,7 @@ export function UseDialog({
   const lacksSkill = (skills: readonly string[] | undefined, skill: string): boolean =>
     skills !== undefined && !skills.includes(skill);
 
-  const runsValue = intIn(runs, 1, MAX_RUNS);
+  const runsValue = intIn(tab === "evaluate" ? runs : optimizeRuns, 1, MAX_RUNS);
   const repetitionsValue = intIn(testRepetitions, 1, MAX_RUNS);
   const roundsValue = intIn(roundLimit, 1, MAX_RUNS);
   const targetValue = intIn(targetScore, 1, 100);
@@ -151,6 +143,18 @@ export function UseDialog({
     testModel !== null &&
     (usesRuns ? runsValue !== null : repetitionsValue !== null) &&
     (tab === "evaluate" || !isDefaultMethod || (roundsValue !== null && targetValue !== null));
+
+  /** What the default method may take, told before Start. */
+  const costLine = (): string | null => {
+    if (!isDefaultMethod || runsValue === null || roundsValue === null) return null;
+    if (testModel === null || sessionModel === null) return null;
+    const most = mostRuns(benchmark.caseCount, runsValue, roundsValue);
+    const each = runCost(models, testModel, sessionModel, benchmark.evaluations);
+    return s.benchmark.optimizeCost(
+      most,
+      each === null ? null : formatMoney(most * each, wb.currency),
+    );
+  };
 
   const base = {
     benchmarkId: benchmark.id,
@@ -180,9 +184,9 @@ export function UseDialog({
             testedModel: testModel,
             ...(isDefaultMethod
               ? {
-                  runs: runsValue ?? benchmark.runs ?? 1,
+                  runs: runsValue ?? DEFAULT_OPTIMIZE_RUNS,
                   roundLimit: roundsValue ?? 3,
-                  targetScore: targetValue ?? defaultTarget,
+                  targetScore: targetValue ?? 100,
                 }
               : { testRepetitions: repetitionsValue ?? DEFAULT_TEST_REPETITIONS }),
             ...(focus.trim() !== "" ? { notes: focus.trim() } : {}),
@@ -242,13 +246,13 @@ export function UseDialog({
   );
   const testedModelField = () =>
     modelField(s.benchmark.testedModel, s.benchmark.testedModelHint, testModel, setTestModelPick);
-  const runsInput = (hint: string) => (
+  const runsInput = (hint: string, value: string, onChange: (value: string) => void) => (
     <Input
       label={s.benchmark.runsField}
       hint={hint}
       inputMode="numeric"
-      value={runs}
-      onChange={(e) => setRuns(digits(e.target.value))}
+      value={value}
+      onChange={(e) => onChange(digits(e.target.value))}
       {...errorProp(runsValue === null ? s.benchmark.invalidRuns : undefined)}
     />
   );
@@ -298,7 +302,7 @@ export function UseDialog({
                 sessionModel,
                 setSessionModel,
               )}
-              {runsInput(s.benchmark.evaluateRunsHint)}
+              {runsInput(s.benchmark.evaluateRunsHint, runs, setRuns)}
               <ApprovalModeSelect value={approvalMode} onChange={setApprovalMode} />
             </div>
             {missingSkillStrip(
@@ -342,21 +346,7 @@ export function UseDialog({
               </Select>
             )}
             {isDefaultMethod && (
-              <>
-                <p className="text-sm text-fg-muted">{s.benchmark.optimizeDescription}</p>
-                {baseline === null ? (
-                  <NoticeStrip tone="attention" className="rounded-md border px-3 py-2 text-xs">
-                    {s.benchmark.noBaseline}
-                  </NoticeStrip>
-                ) : (
-                  <p className="text-xs text-fg-muted">
-                    {s.benchmark.baselineLine(
-                      formatScore(baseline.score),
-                      targetValue ?? defaultTarget,
-                    )}
-                  </p>
-                )}
-              </>
+              <p className="text-sm text-fg-muted">{s.benchmark.optimizeDescription}</p>
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {testedAgentSelect(s.benchmark.testedAgentHint)}
@@ -389,7 +379,7 @@ export function UseDialog({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {isDefaultMethod ? (
                 <>
-                  {runsInput(s.benchmark.optimizeRunsHint)}
+                  {runsInput(s.benchmark.optimizeRunsHint, optimizeRuns, setOptimizeRuns)}
                   <Input
                     label={s.benchmark.roundLimitField}
                     hint={s.benchmark.roundLimitHint}
@@ -403,10 +393,7 @@ export function UseDialog({
                     hint={s.benchmark.targetScoreHint}
                     inputMode="numeric"
                     value={targetScore}
-                    onChange={(e) => {
-                      setTargetTouched(true);
-                      setTargetScore(digits(e.target.value));
-                    }}
+                    onChange={(e) => setTargetScore(digits(e.target.value))}
                     {...errorProp(targetValue === null ? s.benchmark.invalidScore : undefined)}
                   />
                 </>
@@ -426,6 +413,7 @@ export function UseDialog({
                 </>
               )}
             </div>
+            {costLine() !== null && <p className="text-xs text-fg-muted">{costLine()}</p>}
             <ApprovalModeSelect value={approvalMode} onChange={setApprovalMode} />
             <Textarea
               label={s.benchmark.focusField}

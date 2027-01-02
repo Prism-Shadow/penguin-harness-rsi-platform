@@ -10,10 +10,13 @@ import { WorkbenchError } from "./errors.js";
 
 /**
  * A new folder in the `workspaces/` of the Agent in `agentDir` with what `statementDir` holds, and
- * nothing else; its real path. A Statement with a link in it is refused, as is a `workspaces/` that
- * is one: both lead out.
+ * nothing else; its real path. A Statement that is a link or holds one is refused, as is a
+ * `workspaces/` that is one: they lead out.
  */
 export async function makeWorkspace(agentDir: string, statementDir: string): Promise<string> {
+  if ((await fs.lstat(statementDir)).isSymbolicLink()) {
+    throw new WorkbenchError(400, "statement_invalid", "The Statement is a link.");
+  }
   const entries = await fs.readdir(statementDir, { recursive: true, withFileTypes: true });
   const odd = entries.find((entry) => !entry.isFile() && !entry.isDirectory());
   if (odd !== undefined) {

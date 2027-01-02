@@ -173,21 +173,6 @@ export function latestWithDelta(
   };
 }
 
-/** The same, narrowed to one tested Agent: the baseline the Optimize tab works from. */
-export function latestScoreOfAgent(
-  evaluations: readonly (TrendSourceLike & EvaluationLabelLike)[],
-  agentId: string,
-): LatestScore | null {
-  if (agentId === "") return null;
-  return latestWithDelta(evaluations.filter((e) => (e.agentId ?? "") === agentId));
-}
-
-/** Ten points above the baseline as a whole number, capped at 100; 80 when nothing is scored yet. */
-export function defaultTargetScore(baseline: number | null): number {
-  if (baseline === null) return 80;
-  return Math.min(100, Math.ceil(baseline) + 10);
-}
-
 /**
  * Whether a Benchmark survives the search box: a case-insensitive substring of its title (either
  * language), description or id, or of any tested Agent's id or name. An id evaluated by a

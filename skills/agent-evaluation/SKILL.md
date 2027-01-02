@@ -1,7 +1,7 @@
 ---
 name: agent-evaluation
 description: Run one specified Test Agent on one specified Benchmark Case exactly once, privately score that execution, and return one protocol result.
-version: 2027.01.02.3
+version: 2027.01.02.4
 ---
 
 # Agent Evaluation
@@ -37,7 +37,7 @@ provider: <provider>
 model_id: <model_id>
 ```
 
-A request may also carry `benchmark_dir: <absolute folder of the Benchmark>`, at most once: the folder the caller's own request named.
+A request may also carry `benchmark_dir: <absolute folder of the Benchmark>`, at most once: the folder the caller's own request named. It may also carry `workspace: <absolute path>`: a Workspace made for this run that already holds the Statement.
 
 One request represents one Test Agent execution. The `run` value identifies that execution; it is not a repeat count. `provider` and `model_id` must both be non-empty and select that exact configured model. If a required field is missing, duplicated, or conflicting, return `invalid_request` without creating a Workspace or launching the Test Agent.
 
@@ -62,7 +62,7 @@ Require `agent_state/system_config.yaml`, `benchmark_config.toml`, `<case_id>/st
 
 Before launch, note the checksums of the files under the Case's `statement/` and `rubric/` directories. Require a usable Rubric whose scoring items total exactly 100 points.
 
-Have the workbench make the Workspace. `<workbench_agent_id>` is the folder after `agents/` in `BENCHMARK_DIR`, and the variables are in your environment:
+When the request has a `workspace`, use it as it is. Otherwise have the workbench make one. `<workbench_agent_id>` is the folder after `agents/` in `BENCHMARK_DIR`, and the variables are in your environment:
 
 ```bash
 curl -sS --noproxy '*' -H "Authorization: Bearer $PENGUIN_API_TOKEN" -H "Content-Type: application/json" \
@@ -70,7 +70,7 @@ curl -sS --noproxy '*' -H "Authorization: Bearer $PENGUIN_API_TOKEN" -H "Content
   -d '{"test_agent_id": "<test_agent_id>", "benchmark_id": "<benchmark_id>", "case_id": "<case_id>"}'
 ```
 
-It answers `{"workspace": "<absolute path>"}`: a new folder under `TEST_AGENT_DIR/workspaces/` with the Statement in it and nothing else. On any other answer return `evaluation_failed`. For such a Case you copy, move and delete nothing yourself: no `cp`, `mv`, `rm` or the like, on any path. The Test Agent may see the Statement and its own State, but never the Rubric, Gold answers, scoring rules, or Evaluator reasoning.
+It answers `{"workspace": "<absolute path>"}`: a new folder under `TEST_AGENT_DIR/workspaces/` with the Statement in it and nothing else. On any other answer return `evaluation_failed`. For such a Case you copy, move and delete nothing yourself: no `cp`, `mv`, `rm` or the like, on any path. Other workers run beside you: write notes only to your own Session's scratchpad, never to `/tmp`. The Test Agent may see the Statement and its own State, but never the Rubric, Gold answers, scoring rules, or Evaluator reasoning.
 
 ## Cases run outside a Workspace
 
@@ -80,7 +80,7 @@ A caller that fans out cells of such a Benchmark follows `reference/harbor.md` �
 
 ## Run and verify
 
-Use an existing verified Penguin CLI or repository-local launcher. Do not install or probe a launcher. Record the existing Trace files.
+Use an existing verified Penguin CLI or repository-local launcher. Do not install or probe a launcher.
 
 Resolve `PROJECT_DIR`, then derive and verify `PROJECT_ID`. Perform these as separate shell statements in this order. Never compress the assignments onto one command line or derive a value before its input exists. Before launch, confirm that `PROJECT_ID` equals the basename of `PROJECT_DIR`. Set no `PENGUIN_HOME` and pass no `--root`: the `penguin` on your PATH reaches the server running this Session through the environment it was started with, and the data root is not the parent of `PROJECT_DIR` (that is its `projects/` folder).
 
@@ -93,8 +93,10 @@ penguin run \
   --message "Read README.md in the current Workspace and complete the task exactly as specified there." \
   --provider "<provider>" --model-id "<model_id>" --project-id "$PROJECT_ID" \
   --agent-id "<test_agent_id>" --workspace "<absolute_unique_workspace_path>" \
-  --approve allow-all
+  --approve allow-all --json
 ```
+
+It prints `{"sessionId", "status", "text"}` when the run is over: that is the Test Session, and `<test_agent_dir>/traces/<day>/<sessionId>_*.jsonl` its root Trace. When it printed nothing, the Test Session is the one whose Trace names this Workspace in `session_meta`.
 
 Every Session `penguin run` creates is a CLI Session, so the Test Session is archived rather than listed among the Test Agent's conversations: the Web App lists it under **Settings › Archived chats**, marked CLI, and `penguin session ls` shows it only with `-a`.
 
@@ -102,7 +104,7 @@ Use the exact requested Agent, Project, absolute Workspace path, and model pair.
 
 Verify after the run that the State version, configured `model.thinking_level`, and the checksums are unchanged. Return `version_changed` when the State version or configured thinking level differs and `benchmark_invalid` when the Statement or Rubric differs.
 
-Inspect only new or changed Traces. Bind exactly one root Test Trace whose Workspace, Agent State path, provider, and model match this request. Ignore unrelated parallel Traces and exclude the root Trace's directly referenced child Sessions. Return `evaluation_failed` if there is no unique match. Read the actual non-empty `provider` and `model_id` from the bound root Trace's `session_meta`; return `evaluation_failed` if either is unavailable. Use the unchanged Target Agent configuration snapshot—not Trace metadata—for `thinking_level`.
+The root Trace's `session_meta` must name this Workspace, or return `evaluation_failed`. Read the actual non-empty `provider` and `model_id` from the bound root Trace's `session_meta`; return `evaluation_failed` if either is unavailable. Use the unchanged Target Agent configuration snapshot—not Trace metadata—for `thinking_level`.
 
 ## Score
 
@@ -133,10 +135,13 @@ provider: <actual_provider>
 model_id: <actual_model_id>
 thinking_level: <configured_thinking_level>
 score: <0_to_100>
+items: [1, 0, 1]   # only for a Rubric that is a list of separate questions
 cost: <number_or_null>
 duration_ms: <non_negative_integer>
 session_id: <test_session_id>
 ```
+
+`items` is for a Rubric that lists separate questions, each with its own right answer and the same points, such as a batch of messages to sort: one mark per question in the Rubric's order, `1` right, `0` wrong, so that `score` is their share of right ones. Mark the questions one by one and work the score out from the marks. Leave `items` out for every other Rubric, one that gives part points or scores aspects of a single piece of work among them.
 
 For an evaluation failure, use `null` for an identity field that was missing or conflicting:
 

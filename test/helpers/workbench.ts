@@ -6,8 +6,8 @@
  *
  * The fake keeps what the handler relies on and nothing else: `dataPaths()` names three folders
  * that exist, `getState`/`setState` keep one document (a copy, as the host's `state.json` would),
- * and `log` keeps its lines. The Session members are never called by this handler, so the fake
- * refuses them by name. A request is the host's `WorkbenchRequest` — the method, the path below the
+ * and `log` keeps its lines. The Session members, which only an optimization calls, are refused by
+ * name unless a suite hands its own (`helpers/agents.ts`). A request is the host's `WorkbenchRequest` — the method, the path below the
  * API mount and its query, a parsed JSON body or the raw bytes of any other — and the answer is the
  * handler's `WorkbenchResponse` as it gave it.
  */
@@ -49,7 +49,11 @@ export interface FakeHost extends WorkbenchHost {
 }
 
 /** A host whose folders are under `root`; `state` starts as given (null, as a new workbench's). */
-export async function fakeHost(root: string, state: unknown = null): Promise<FakeHost> {
+export async function fakeHost(
+  root: string,
+  state: unknown = null,
+  sessions: Partial<WorkbenchHost> = {},
+): Promise<FakeHost> {
   const folders = agentFolders(root);
   for (const dir of Object.values(folders)) await fs.mkdir(dir, { recursive: true });
   const unused = (member: string) => () => {
@@ -74,6 +78,7 @@ export async function fakeHost(root: string, state: unknown = null): Promise<Fak
     log: (line) => {
       host.lines.push(line);
     },
+    ...sessions,
   };
   return host;
 }
@@ -96,6 +101,8 @@ export interface TestWorkbench {
   get(url: string): Promise<WorkbenchResponse>;
   post(url: string, body?: unknown): Promise<WorkbenchResponse>;
   delete(url: string): Promise<WorkbenchResponse>;
+  /** What the host does before it loads the workbench anew. */
+  unload(): void;
   dispose(): Promise<void>;
 }
 
@@ -130,19 +137,28 @@ export interface WorkbenchOptions {
   seedsArchive?: string;
   /** The state document the host holds before the load. */
   state?: unknown;
+  /** The Session members of the host; every one is refused unless given. */
+  sessions?: Partial<WorkbenchHost>;
+  /** An earlier workbench's root, for the load after a restart. */
+  root?: string;
   /** Load through the package's default export, with the seeds it ships, as the host does. */
   asShipped?: boolean;
 }
 
 /** A loaded workbench over a fresh temp root. */
 export async function createTestWorkbench(options: WorkbenchOptions = {}): Promise<TestWorkbench> {
-  const root = await tempRoot();
-  const host = await fakeHost(root, options.state ?? null);
+  const root = options.root ?? (await tempRoot());
+  const host = await fakeHost(root, options.state ?? null, options.sessions);
+  const unloads: (() => void)[] = [];
   const seedsArchive = options.seedsArchive ?? path.join(root, "no-seeds.json.gz.b64");
   const main =
     options.asShipped === true
       ? workbenchPackage.modules.Workbench.create({ use: { host }, effect: () => {} }).api.main
-      : createWorkbench(host, { seedsArchive });
+      : createWorkbench(host, {
+          seedsArchive,
+          effect: (dispose) => unloads.push(dispose),
+          pollMs: 2,
+        });
   const request = (method: string, url: string, ask?: Ask) =>
     main.handle(requestOf(method, url, ask));
   return {
@@ -154,7 +170,11 @@ export async function createTestWorkbench(options: WorkbenchOptions = {}): Promi
     get: (url) => request("GET", url),
     post: (url, body) => request("POST", url, { body: body ?? {} }),
     delete: (url) => request("DELETE", url),
+    unload() {
+      for (const dispose of unloads.splice(0)) dispose();
+    },
     async dispose() {
+      for (const dispose of unloads.splice(0)) dispose();
       await fs.rm(root, { recursive: true, force: true });
     },
   };

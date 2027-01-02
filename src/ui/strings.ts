@@ -230,6 +230,22 @@ export const zh = {
     install: "安装",
     installed: (plugin: string): string => `已安装 ${plugin}，请再按「开始」。`,
   },
+  /** What the default loop's optimizations came to. The scores are of the held-back cases. */
+  optimizations: {
+    title: "优化结果",
+    better: (before: string, after: string): string => `留出案例 ${before} → ${after}`,
+    betterDetail: (luck: number, units: number, runs: number): string =>
+      `留出的 ${units} 个答案，新旧版本各测 ${runs} 遍；这样的领先，100 次里约有 ${luck} 次只是运气。新案例上的提升通常更小`,
+    unchecked: (before: string, after: string): string =>
+      `案例太少，无法检验 · 练习案例 ${before} → ${after}`,
+    none: "没有找到更好的版本",
+    running: "进行中",
+    cutShort: "提前停下",
+    /** Runs in which the Agent opened the answers. */
+    lookups: (repeated: number, wrong: number): string =>
+      `${repeated} 次测试翻看了答案，已作废重测${wrong > 0 ? `；另有 ${wrong} 次按答错计` : ""}`,
+    version: (from: string, to: string): string => `v${from} → v${to}`,
+  },
   errors: {
     byCode: {
       benchmark_busy:
@@ -249,7 +265,7 @@ export const zh = {
       },
       {
         title: "优化",
-        text: "选一个 Benchmark，点「使用」→「优化」，设定目标分数后按「开始」；分数严格提升才保留新版本，也可以换一种自进化算法。",
+        text: "选一个 Benchmark，点「使用」→「优化」，再按「开始」；约一半案例留出来验收，在留出案例上也更好才保留新版本。也可以换一种自进化算法。",
       },
     ],
     searchPlaceholder: "搜索标题、描述或被测智能体",
@@ -453,24 +469,27 @@ export const zh = {
     evaluateRunsHint: "每道题跑几次取平均；缺省为 Benchmark 配置的次数",
     evaluateNoteField: "说明",
     evaluateNotePlaceholder: "例如：这一轮用来确认上次优化的效果，重点看引用规范那两道题",
-    optimizeDescription: "AI 会按可证伪的假设修改被测智能体并重新评测，分数严格提升才保留新版本。",
+    optimizeDescription:
+      "约一半案例留出来，只用于验收；AI 在其余案例上改进智能体，先写入这些案例与正确答案，再作自己的改动。在留出案例上也更好才保留新版本，否则还原。留出的答案要有 10 个以上才能检验，即约 20 个案例，或每个案例含多个小题。",
     optimizerAgent: "执行优化的智能体",
     optimizerAgentHint: "读分数与 Trace、修改被测智能体的一方；需要装有 agent-optimization 技能",
     optimizerMissingSkill:
       "该智能体没有安装 agent-optimization 技能，多半无法完成优化——建议换用默认智能体；按「开始」后也可以为它安装所需的插件。",
-    testedAgentHint: "优化改的是它的 Agent State；分数记在它名下，只与它自己同标签的历史分数比较",
+    testedAgentHint: "优化改的是它的 Agent State；没有更好的版本时保持不变",
     sessionModel: "优化会话使用的模型",
     sessionModelHint: "运行方法、读结果并做改动的模型，缺省为 Project 默认模型；它不是被测的模型",
-    optimizeRunsHint: "每个候选版本每道题跑几次取平均",
+    optimizeRunsHint: "新旧版本每道题各跑几次；次数多，更容易看出是真的变好还是运气",
     roundLimitField: "最多轮数",
-    roundLimitHint: "每轮一个改动；评测完整才算一轮",
+    /** Before Start: what the settings allow. `cost` is null when a model has no price. */
+    optimizeCost: (runs: number, cost: string | null): string =>
+      cost === null
+        ? `按这些设置最多评测 ${runs} 次；所选模型没有价格，无法估算费用`
+        : `按这些设置最多评测 ${runs} 次，按高峰价约 ${cost}；案例更长或更难时更贵`,
+    roundLimitHint: "AI 自己的改动最多几轮，每轮一个",
     targetScoreField: "目标分数",
-    targetScoreHint: "达到即提前结束；默认比当前基线高 10 分",
+    targetScoreHint: "练习案例上达到这个分数就不再改",
     focusField: "优化重点",
     focusPlaceholder: "例如：重点优化引用规范与格式合规，不要改动写作风格",
-    noBaseline:
-      "所选被测智能体在这套 Benchmark 上还没有这个模型的基线分。优化需要一条完整的基线评估作为比较起点——先到「评估」用同一个模型跑一次完整评测取得基线。",
-    baselineLine: (score: string, target: number): string => `当前基线 ${score} · 目标 ${target}`,
     methodField: "方法",
     methodHint:
       "改进智能体所用的自进化算法：插件库「Agent 自进化」分类里的每个工具包各是一种，在插件市场安装后即出现在这里",
@@ -622,6 +641,20 @@ export const en: Strings = {
     install: "Install",
     installed: (plugin: string): string => `${plugin} is installed; press Start again.`,
   },
+  optimizations: {
+    title: "Optimizations",
+    better: (before: string, after: string): string => `Held-back cases ${before} → ${after}`,
+    betterDetail: (luck: number, units: number, runs: number): string =>
+      `${units} held-back answers, each version run ${runs === 1 ? "once" : `${runs} times`}; a lead like this comes by luck in about ${luck} of 100 tries. New cases usually gain less`,
+    unchecked: (before: string, after: string): string =>
+      `Too few cases to check · practice cases ${before} → ${after}`,
+    none: "No better version found",
+    running: "Running",
+    cutShort: "Stopped early",
+    lookups: (repeated: number, wrong: number): string =>
+      `Opened the answers in ${repeated} test run${repeated === 1 ? "" : "s"}, thrown away and made again${wrong > 0 ? `; ${wrong} more count${wrong === 1 ? "s" : ""} as wrong` : ""}`,
+    version: (from: string, to: string): string => `v${from} → v${to}`,
+  },
   errors: {
     byCode: {
       benchmark_busy:
@@ -640,7 +673,7 @@ export const en: Strings = {
       },
       {
         title: "Optimize",
-        text: "Pick a Benchmark, press Use → Optimize, set a target score and press Start; a new version is kept only when the score strictly improves. You can also pick another self-evolution algorithm.",
+        text: "Pick a Benchmark, press Use → Optimize, then Start; about half of the cases are held back, and a new version is kept only when it is better on those too. You can also pick another self-evolution algorithm.",
       },
     ],
     searchPlaceholder: "Search titles, descriptions or tested agents",
@@ -861,29 +894,30 @@ export const en: Strings = {
     evaluateNotePlaceholder:
       "e.g. This round checks what the last optimization actually changed; watch the two citation cases",
     optimizeDescription:
-      "AI changes the Test Agent under a falsifiable hypothesis and re-evaluates; a new version is kept only when the score strictly improves.",
+      "About half of the cases are held back for the final check. On the others AI improves the agent: first with those cases and their right answers, then with changes of its own. A new version is kept only when it is better on the held-back cases too; otherwise the agent is put back. A check needs at least 10 held-back answers: about 20 cases, or cases with many questions each.",
     optimizerAgent: "Optimizer agent",
     optimizerAgentHint:
       "The one that reads the scores and Traces and edits the Test Agent; needs the agent-optimization Skill",
     optimizerMissingSkill:
       "This agent does not have the agent-optimization Skill installed and will most likely not complete the optimization — switch to the default agent, or press Start and install the plugin it needs.",
     testedAgentHint:
-      "The agent whose Agent State is edited; its scores are recorded under it and compared only against its own same-label history",
+      "The agent whose Agent State is edited; it stays as it is when no better version is found",
     sessionModel: "Model of the optimizer's conversation",
     sessionModelHint:
       "The model that runs the method, reads the results and edits, the Project's default model unless changed; it is not the model under test",
-    optimizeRunsHint: "How many times every case runs per candidate version, averaged",
+    optimizeRunsHint:
+      "How many times the old and the new version each run every case; more runs tell a real gain from luck",
     roundLimitField: "Round limit",
-    roundLimitHint: "One change per round; a round counts once its evaluation is complete",
+    optimizeCost: (runs: number, cost: string | null): string =>
+      cost === null
+        ? `At most ${runs} scored runs with these settings; no cost estimate, as a chosen model has no price`
+        : `At most ${runs} scored runs with these settings, about ${cost} at peak price; longer or harder cases cost more`,
+    roundLimitHint: "How many changes of its own AI may try, one a round",
     targetScoreField: "Target score",
-    targetScoreHint: "Reaching it ends the loop early; defaults to ten points above the baseline",
+    targetScoreHint: "No further change is tried once the practice cases reach this score",
     focusField: "Focus",
     focusPlaceholder:
       "e.g. Focus on citation rules and format compliance; leave the writing style alone",
-    noBaseline:
-      "The selected tested agent has no baseline score on this model in this Benchmark yet. Optimization needs one complete baseline evaluation to compare against — take it on the Evaluate tab first, with the same model.",
-    baselineLine: (score: string, target: number): string =>
-      `Current baseline ${score} · target ${target}`,
     methodField: "Method",
     methodHint:
       "The self-evolution algorithm that improves the agent: each toolkit in the plugin library's Agent Self-Evolution category is one, and a toolkit installed from the Plugins page shows up here",
