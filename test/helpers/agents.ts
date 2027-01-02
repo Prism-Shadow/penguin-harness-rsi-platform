@@ -20,7 +20,15 @@ export interface Asked {
 }
 
 /** What a run of a case comes to: a score, or the worker's answer word for word. */
-export type Outcome = number | { score: number; items: number[] } | { text: string };
+export type Outcome =
+  | number
+  | {
+      score: number;
+      items?: number[];
+      /** A command the tested Agent ran on the way. */
+      ran?: string;
+    }
+  | { text: string };
 
 export class Agents {
   /** Every run asked for, in order. */
@@ -93,10 +101,20 @@ export class Agents {
     this.asked.push(asked);
     const traces = path.join(this.projectDir(), "agents", fields.test_agent_id!, "traces", "day");
     await fs.mkdir(traces, { recursive: true });
-    await fs.writeFile(path.join(traces, `tested-${sessionId}_001.jsonl`), `on ${asked.caseId}\n`);
     const outcome = await this.agent(asked);
+    const ran = typeof outcome === "object" && "ran" in outcome ? outcome.ran : undefined;
+    await fs.writeFile(
+      path.join(traces, `tested-${sessionId}_001.jsonl`),
+      [
+        { type: "text", text: `on ${asked.caseId}` },
+        { type: "tool_call", arguments: JSON.stringify({ cmd: ran ?? "cat README.md" }) },
+      ]
+        .map((payload) => `${JSON.stringify({ type: "model_msg", payload })}\n`)
+        .join(""),
+    );
     if (typeof outcome === "object" && "text" in outcome) return outcome.text;
-    const { score, items } = typeof outcome === "number" ? { score: outcome } : outcome;
+    const { score, items } =
+      typeof outcome === "number" ? { score: outcome, items: undefined } : outcome;
     return [
       "protocol_version: 1",
       "status: ok",

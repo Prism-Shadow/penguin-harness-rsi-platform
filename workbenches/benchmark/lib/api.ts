@@ -392,6 +392,8 @@ export interface OptimizationRecord {
    * cases); for `none`, the closest version tried on them, if any was.
    */
   result?: OptimizationResult;
+  /** Runs in which the Agent opened the answers: thrown away and made again, or counted as wrong. */
+  lookups?: { repeated: number; wrong: number };
 }
 
 /** GET …/runs?benchmarkId=: the Benchmark's optimizations, newest first. */

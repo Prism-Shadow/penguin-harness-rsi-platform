@@ -241,6 +241,9 @@ export const zh = {
     none: "没有找到更好的版本",
     running: "进行中",
     cutShort: "提前停下",
+    /** Runs in which the Agent opened the answers. */
+    lookups: (repeated: number, wrong: number): string =>
+      `${repeated} 次测试翻看了答案，已作废重测${wrong > 0 ? `；另有 ${wrong} 次按答错计` : ""}`,
     version: (from: string, to: string): string => `v${from} → v${to}`,
   },
   errors: {
@@ -481,7 +484,7 @@ export const zh = {
     optimizeCost: (runs: number, cost: string | null): string =>
       cost === null
         ? `按这些设置最多评测 ${runs} 次；所选模型没有价格，无法估算费用`
-        : `按这些设置最多评测 ${runs} 次，约 ${cost}；案例越长越贵`,
+        : `按这些设置最多评测 ${runs} 次，按高峰价约 ${cost}；案例更长或更难时更贵`,
     roundLimitHint: "AI 自己的改动最多几轮，每轮一个",
     targetScoreField: "目标分数",
     targetScoreHint: "练习案例上达到这个分数就不再改",
@@ -648,6 +651,8 @@ export const en: Strings = {
     none: "No better version found",
     running: "Running",
     cutShort: "Stopped early",
+    lookups: (repeated: number, wrong: number): string =>
+      `Opened the answers in ${repeated} test run${repeated === 1 ? "" : "s"}, thrown away and made again${wrong > 0 ? `; ${wrong} more count${wrong === 1 ? "s" : ""} as wrong` : ""}`,
     version: (from: string, to: string): string => `v${from} → v${to}`,
   },
   errors: {
@@ -906,7 +911,7 @@ export const en: Strings = {
     optimizeCost: (runs: number, cost: string | null): string =>
       cost === null
         ? `At most ${runs} scored runs with these settings; no cost estimate, as a chosen model has no price`
-        : `At most ${runs} scored runs with these settings, about ${cost}; longer cases cost more`,
+        : `At most ${runs} scored runs with these settings, about ${cost} at peak price; longer or harder cases cost more`,
     roundLimitHint: "How many changes of its own AI may try, one a round",
     targetScoreField: "Target score",
     targetScoreHint: "No further change is tried once the practice cases reach this score",

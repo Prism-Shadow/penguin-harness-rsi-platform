@@ -576,6 +576,7 @@ export class Optimizations {
   ): Promise<Scores> {
     const target: MeasureTarget = {
       agentId: run.request.agentId,
+      agentDir: run.agentDir,
       version: version.version,
       benchmarkId: run.request.benchmarkId,
       benchmarkDir: run.benchmarkDir,
@@ -596,6 +597,10 @@ export class Optimizations {
         if (quarter > told && done < all) say(`  ${done} of ${all}`);
         told = quarter;
       },
+      onLookup: (what) => {
+        run.record.lookups ??= { repeated: 0, wrong: 0 };
+        run.record.lookups[what]++;
+      },
     });
   }
 
@@ -612,6 +617,7 @@ export class Optimizations {
     );
     for (const caseId of run.record.practice) {
       const runs = version.practice![caseId]!.map((r, i) => {
+        if (r.lookedUp === true) return `run ${i + 1}: 0, it opened the Benchmark's answers`;
         const wrong = (r.items ?? []).flatMap((mark, at) => (mark === 0 ? [at + 1] : []));
         const which = wrong.length > 0 ? `, wrong: ${wrong.join(" ")}` : "";
         return `run ${i + 1}: ${points(r.score)}${which}`;

@@ -47,6 +47,11 @@ function OptimizationRow({ run }: { run: OptimizationRecord }) {
       <span className="min-w-0 flex-1 text-sm">
         <span className="block font-medium text-fg">{text}</span>
         {detail !== null && <span className="block text-xs text-fg-muted">{detail}</span>}
+        {run.lookups !== undefined && (
+          <span className="block text-xs text-fg-muted">
+            {s.optimizations.lookups(run.lookups.repeated, run.lookups.wrong)}
+          </span>
+        )}
         <span className="block truncate text-xs text-fg-subtle">{facts.join(" · ")}</span>
       </span>
       <Button size="sm" variant="ghost" onClick={() => wb.openSession(run.sessionId)}>

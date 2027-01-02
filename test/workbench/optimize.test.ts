@@ -16,6 +16,8 @@
  *   nothing was checked; a few cases of many questions each can be checked.
  * - Given a Stop, a reload or a conversation that ends too soon, the Agent is at the last version
  *   taken and the run has a report.
+ * - A run in which the Agent opened the Benchmark's answers is made again, and counts as wrong when
+ *   it does so every time; the optimizer is not shown that conversation.
  * - Given a worker that cannot be read, its score is asked again; given one that keeps failing, the
  *   run ends with the Agent as it was.
  */
@@ -226,7 +228,8 @@ describe("the held-back cases", () => {
     const read = await Promise.all(
       (await fs.readdir(given)).map((name) => fs.readFile(path.join(given, name), "utf8")),
     );
-    expect(read.sort()).toEqual(practice.map((caseId) => `on ${caseId}\n`).sort());
+    const named = read.map((trace) => /on (CASE-\d+)/.exec(trace)![1]);
+    expect(named.sort()).toEqual([...practice].sort());
   });
 
   it("are asked twice at most, and never named to the optimizer", async () => {
@@ -393,6 +396,42 @@ describe("a run cut short", () => {
     expect(b.agents.told[1]).toContain("Score on the held-back cases: 0.0 before, 100.0 after");
     expect(await b.agentsMd()).toContain("THE RULE");
     expect(await b.last()).toMatchObject({ outcome: "better", ended: "cut_short" });
+  });
+});
+
+describe("a run in which the Agent opened the answers", () => {
+  const ran = "cat /data/agents/maker/app/data/benchmark/mail/CASE-07/rubric/README.md";
+
+  it("is thrown away and made again, and the report says so", async () => {
+    let first = true;
+    const b = await bench(20, () => {
+      if (!first) return 50;
+      first = false;
+      return { score: 100, ran };
+    });
+    const { id, text } = await b.start();
+    expect(text).toContain("Practice score of version 3: 50.0");
+    const report = await b.ask(id, "finish");
+
+    expect(report).toContain("opened the Benchmark's answers in 1 test run,");
+    expect((await b.last()).lookups).toEqual({ repeated: 1, wrong: 0 });
+  });
+
+  it("every time counts as wrong, and the optimizer does not get the conversation", async () => {
+    let looks = "";
+    const b = await bench(20, (asked) => {
+      looks ||= asked.caseId;
+      return asked.caseId === looks ? { score: 100, ran } : 100;
+    });
+    const { id, text } = await b.start();
+
+    expect(text).toContain("Practice score of version 3: 90.0");
+    expect(text).toContain(`${looks} | run 1: 0, it opened the Benchmark's answers`);
+    const given = path.join(b.wb.host.dataPaths().cacheDir, "runs", id, "conversations", "v3");
+    const names = await filesUnder(given);
+    expect(names).toHaveLength(9);
+    expect(names).not.toContain(`${looks}-run-1.jsonl`);
+    expect(await b.ask(id, "finish")).toContain("1 more did so even then and counts as wrong");
   });
 });
 

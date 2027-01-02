@@ -59,6 +59,14 @@ export function reportOf(r: OptimizationRecord, language: "en" | "zh"): string {
       );
     }
   }
+  if (r.lookups !== undefined) {
+    const { repeated, wrong } = r.lookups;
+    lines.push(
+      zh
+        ? `Agent 有 ${repeated} 次测试翻看了 Benchmark 的答案，已作废重测${wrong > 0 ? `；另有 ${wrong} 次重测后仍然翻看，按答错计` : ""}。`
+        : `The Agent opened the Benchmark's answers in ${repeated} test ${repeated === 1 ? "run" : "runs"}, which ${repeated === 1 ? "was" : "were"} thrown away and made again${wrong > 0 ? `; ${wrong} more did so even then and ${wrong === 1 ? "counts" : "count"} as wrong` : ""}.`,
+    );
+  }
   if (r.ended === "cut_short") {
     lines.push(
       zh

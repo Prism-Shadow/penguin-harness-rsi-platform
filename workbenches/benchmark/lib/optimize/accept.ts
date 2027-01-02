@@ -13,6 +13,8 @@ export interface CaseRun {
   /** 1 right, 0 wrong, in the rubric's order; only for a rubric of separate questions. */
   items?: number[];
   sessionId: string;
+  /** It opened the Benchmark's answers each time it was run, and counts as wrong. */
+  lookedUp?: true;
 }
 
 /** A version's runs, by case. */

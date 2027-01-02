@@ -8,10 +8,12 @@ import type { WorkbenchHost } from "@prismshadow/penguin-server/plugin";
 import type { ModelRef } from "../api.js";
 import { parse } from "../yaml.js";
 import type { CaseRun, Scores } from "./accept.js";
+import { AnswerKey } from "./answer-key.js";
 
 /** What every run of one measurement has in common. */
 export interface MeasureTarget {
   agentId: string;
+  agentDir: string;
   version: number | string;
   benchmarkId: string;
   benchmarkDir: string;
@@ -29,6 +31,8 @@ export interface MeasureOptions {
   signal: AbortSignal;
   pollMs: number;
   onDone: (done: number, all: number) => void;
+  /** A run in which the Agent opened the answers: made again, or counted as wrong. */
+  onLookup: (what: "repeated" | "wrong") => void;
 }
 
 /** A measurement that cannot be completed; the message names no case. */
@@ -123,7 +127,8 @@ async function answerOf(host: WorkbenchHost, sessionId: string, o: MeasureOption
   }
 }
 
-async function measureOne(
+/** One run as its worker scored it. */
+async function scoreOne(
   host: WorkbenchHost,
   target: MeasureTarget,
   caseId: string,
@@ -159,6 +164,33 @@ async function measureOne(
   throw new MeasureFailed(`A case could not be measured: ${why}`);
 }
 
+/**
+ * One run that stands: where the Agent looked the answers up, the run is made again. One that does
+ * it every time is wrong, whatever it scored.
+ */
+async function measureOne(
+  host: WorkbenchHost,
+  target: MeasureTarget,
+  caseId: string,
+  run: number,
+  o: MeasureOptions,
+  answers: AnswerKey,
+): Promise<CaseRun> {
+  for (let attempt = 1; ; attempt++) {
+    const scored = await scoreOne(host, target, caseId, run, o);
+    if (!(await answers.opened(scored.sessionId))) return scored;
+    o.onLookup(attempt < ATTEMPTS ? "repeated" : "wrong");
+    if (attempt < ATTEMPTS) continue;
+    const { sessionId, items } = scored;
+    return {
+      score: 0,
+      sessionId,
+      lookedUp: true,
+      ...(items !== undefined ? { items: items.map(() => 0) } : {}),
+    };
+  }
+}
+
 /** The scores of `target` on `o.cases`, every case run `o.runs` times. */
 export async function measure(
   host: WorkbenchHost,
@@ -170,12 +202,20 @@ export async function measure(
   );
   const cells = o.cases.flatMap((id) => Array.from({ length: o.runs }, (_, i) => ({ id, i })));
   const all = cells.length;
+  const answers = await AnswerKey.of(target.agentDir, target.benchmarkDir);
   const failed = new AbortController();
   const options = { ...o, signal: AbortSignal.any([o.signal, failed.signal]) };
   let done = 0;
   const lane = async () => {
     for (let cell = cells.shift(); cell !== undefined; cell = cells.shift()) {
-      scores[cell.id]![cell.i] = await measureOne(host, target, cell.id, cell.i + 1, options);
+      scores[cell.id]![cell.i] = await measureOne(
+        host,
+        target,
+        cell.id,
+        cell.i + 1,
+        options,
+        answers,
+      );
       o.onDone(++done, all);
     }
   };
