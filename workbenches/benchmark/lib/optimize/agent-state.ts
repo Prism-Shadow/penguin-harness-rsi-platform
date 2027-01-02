@@ -43,7 +43,15 @@ async function mirror(from: string, to: string, write: boolean): Promise<boolean
   }
   if (!write) return true;
   if (source === "file" && target === "file") {
-    await fs.copyFile(from, to);
+    // Beside it and renamed in: on a full disk the file that is there stays whole.
+    const next = `${to}.penguin-tmp`;
+    try {
+      await fs.copyFile(from, next);
+      await fs.rename(next, to);
+    } catch (error) {
+      await fs.rm(next, { force: true });
+      throw error;
+    }
     return true;
   }
   if (target !== "none") await fs.rm(to, { recursive: true });

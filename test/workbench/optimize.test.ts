@@ -18,6 +18,10 @@
  *   taken and the run has a report.
  * - A run in which the Agent opened the Benchmark's answers is made again, and counts as wrong when
  *   it does so every time; the optimizer is not shown that conversation.
+ * - Every run has a Workspace of its own with the case's Statement and not its Rubric, and a score
+ *   counts only when the conversation it names worked there; else the run is made again.
+ * - Given a disk that runs full, the run stops with the Agent put back, and the report says why;
+ *   the file it would recover from is replaced whole, never rewritten in place.
  * - Given a worker that cannot be read, its score is asked again; given one that keeps failing, the
  *   run ends with the Agent as it was.
  */
@@ -432,6 +436,71 @@ describe("a run in which the Agent opened the answers", () => {
     expect(names).toHaveLength(9);
     expect(names).not.toContain(`${looks}-run-1.jsonl`);
     expect(await b.ask(id, "finish")).toContain("1 more did so even then and counts as wrong");
+  });
+});
+
+describe("the Workspace of a run", () => {
+  it("is its own, and holds the Statement and not the Rubric", async () => {
+    const seen: string[] = [];
+    const b = await bench(20, async (asked) => {
+      seen.push((await fs.readdir(asked.workspace, { recursive: true })).join());
+      const n = Number(asked.caseId.slice(-2));
+      const readme = await fs.readFile(path.join(asked.workspace, "README.md"), "utf8");
+      return readme === `# statement ${n}\n` ? 100 : 0;
+    });
+    const { text } = await b.start();
+
+    expect(text).toContain("Practice score of version 3: 100.0");
+    expect(new Set(b.agents.asked.map((a) => a.workspace)).size).toBe(10);
+    expect(new Set(seen)).toEqual(new Set(["README.md"]));
+  });
+
+  it("tells a score of another run's conversation, and the run is made again", async () => {
+    let asks = 0;
+    const b = await bench(20, () => (++asks === 5 ? { score: 100, mixedUp: true } : 50));
+    const { text } = await b.start();
+
+    expect(text).toContain("Practice score of version 3: 50.0");
+    expect(b.agents.asked).toHaveLength(11);
+  });
+});
+
+describe("a disk that runs full", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("stops the run, with the Agent put back and the reason in the report", async () => {
+    const b = await bench(20, (asked) => {
+      if (asked.version === "4") {
+        const full = { bavail: 1000, bsize: 4096 } as Awaited<ReturnType<typeof fs.statfs>>;
+        vi.spyOn(fs, "statfs").mockResolvedValue(full);
+      }
+      return 50;
+    });
+    const { id } = await b.start();
+    await b.write("THE RULE");
+    const text = await b.ask(id, "round", { change: "Added the rule." });
+
+    expect(text).toContain("with less than 1 GB free on the disk");
+    expect(text).toContain("No better version found");
+    expect(await b.agentsMd()).toBe(AGENTS_MD);
+    expect(b.agents.asked.length).toBeLessThan(20);
+    expect(await b.last()).toMatchObject({ outcome: "none", ended: "cut_short" });
+  });
+
+  it("cannot cut off the file a crashed run is closed from", async () => {
+    const b = await bench(20, learns);
+    const { id } = await b.start();
+    const file = path.join(b.wb.host.dataPaths().stateDir, "runs", id, "run.json");
+    const before = await fs.open(file);
+    await b.write("THE RULE");
+    await b.ask(id, "round", { change: "Added the rule." });
+
+    // What was there was not written over: it is still whole, and the new one took its name.
+    const old = JSON.parse(await before.readFile("utf8")) as { record: OptimizationRecord };
+    await before.close();
+    expect(old.record.steps).toEqual([]);
+    const now = JSON.parse(await fs.readFile(file, "utf8")) as { record: OptimizationRecord };
+    expect(now.record.steps).toHaveLength(1);
   });
 });
 

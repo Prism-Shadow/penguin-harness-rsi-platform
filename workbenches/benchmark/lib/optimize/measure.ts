@@ -4,11 +4,14 @@
  * evaluation goes through. The workbench opens them itself, so the optimizer never sees what comes
  * back for a held-back case. Such conversations are a program's: the sidebar does not list them.
  */
+import path from "node:path";
 import type { WorkbenchHost } from "@prismshadow/penguin-server/plugin";
 import type { ModelRef } from "../api.js";
 import { parse } from "../yaml.js";
 import type { CaseRun, Scores } from "./accept.js";
 import { AnswerKey } from "./answer-key.js";
+import { needRoom } from "./disk.js";
+import { makeWorkspace, ranIn } from "./workspace.js";
 
 /** What every run of one measurement has in common. */
 export interface MeasureTarget {
@@ -20,6 +23,8 @@ export interface MeasureTarget {
   model: ModelRef;
   /** The model the worker scores on. */
   judge: ModelRef;
+  /** Its cases run in Harbor's containers, not in a Workspace here. */
+  harbor: boolean;
   /** What the optimizer asks every worker to know (a shared Harbor adapter's commit, say). */
   note: string;
 }
@@ -41,7 +46,12 @@ export class MeasureFailed extends Error {}
 /** How often one run of a case is started before the measurement is given up. */
 const ATTEMPTS = 3;
 
-function request(target: MeasureTarget, caseId: string, run: number): string {
+function request(
+  target: MeasureTarget,
+  caseId: string,
+  run: number,
+  workspace: string | null,
+): string {
   return [
     "Use the `agent-evaluation` Skill. Run the specified Test Agent on the specified Case exactly once, then score that single execution.",
     "protocol_version: 1",
@@ -53,6 +63,7 @@ function request(target: MeasureTarget, caseId: string, run: number): string {
     `benchmark_dir: ${target.benchmarkDir}`,
     `provider: ${target.model.provider}`,
     `model_id: ${target.model.modelId}`,
+    ...(workspace === null ? [] : [`workspace: ${workspace}`]),
     ...(target.note === "" ? [] : ["", target.note]),
   ].join("\n");
 }
@@ -118,9 +129,15 @@ const wait = (ms: number, signal: AbortSignal) =>
   });
 
 /** A conversation's answer once its turn is over. */
-async function answerOf(host: WorkbenchHost, sessionId: string, o: MeasureOptions) {
+async function answerOf(
+  host: WorkbenchHost,
+  target: MeasureTarget,
+  sessionId: string,
+  o: MeasureOptions,
+) {
   for (;;) {
     o.signal.throwIfAborted();
+    await needRoom(target.agentDir);
     const result = await host.sessionResult(sessionId);
     if (result.status !== "running") return result;
     await wait(o.pollMs, o.signal);
@@ -138,12 +155,18 @@ async function scoreOne(
   let why = "";
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     o.signal.throwIfAborted();
+    await needRoom(target.agentDir);
+    const workspace = target.harbor
+      ? null
+      : await makeWorkspace(target.agentDir, path.join(target.benchmarkDir, caseId)).catch(() => {
+          throw new MeasureFailed("The Workspace for a case could not be made.");
+        });
     const { sessionId } = await host.createSession({
       model: target.judge,
       approvalMode: "allow-all",
     });
-    await host.run(sessionId, [{ text: request(target, caseId, run) }]);
-    let answer = await answerOf(host, sessionId, o);
+    await host.run(sessionId, [{ text: request(target, caseId, run, workspace) }]);
+    let answer = await answerOf(host, target, sessionId, o);
     if (answer.status === "failed") {
       why = answer.error ?? "no answer";
       continue;
@@ -152,12 +175,20 @@ async function scoreOne(
     if (reply.kind === "unreadable") {
       const first = reply;
       await host.run(sessionId, [{ text: reply.ask }]);
-      answer = await answerOf(host, sessionId, o);
+      answer = await answerOf(host, target, sessionId, o);
       reply = readReply(answer.text, target, caseId);
       // The score was fine and only the single marks were not: the case then counts as a whole.
-      if (reply.kind !== "scored" && first.run !== undefined) return first.run;
+      if (reply.kind !== "scored" && first.run !== undefined) {
+        reply = { kind: "scored", run: first.run };
+      }
     }
-    if (reply.kind === "scored") return reply.run;
+    if (reply.kind === "scored") {
+      const own =
+        workspace === null || (await ranIn(target.agentDir, reply.run.sessionId, workspace));
+      if (own) return reply.run;
+      why = "the worker scored another conversation";
+      continue;
+    }
     why = reply.kind === "failed" ? reply.code : "the worker's answer could not be read";
     if (why === "version_changed" || why === "benchmark_invalid") break;
   }

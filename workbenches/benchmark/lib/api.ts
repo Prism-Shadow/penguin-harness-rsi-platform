@@ -387,6 +387,8 @@ export interface OptimizationRecord {
    */
   outcome: "running" | "better" | "unchecked" | "none";
   ended?: "complete" | "cut_short";
+  /** Why it was cut short, where that was nobody's wish: the disk was nearly full. */
+  stoppedBy?: "disk";
   /**
    * The start against the version kept, on the held-back cases (`unchecked`: on the practice
    * cases); for `none`, the closest version tried on them, if any was.

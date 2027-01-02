@@ -68,10 +68,11 @@ export function reportOf(r: OptimizationRecord, language: "en" | "zh"): string {
     );
   }
   if (r.ended === "cut_short") {
+    const disk = r.stoppedBy === "disk";
     lines.push(
       zh
-        ? "这次优化没有做完就停下了，以上是停下时的结果。"
-        : "The run stopped before it was finished; this is where it stood.",
+        ? `这次优化${disk ? "因磁盘剩余空间不足 1 GB，" : ""}没有做完就停下了，以上是停下时的结果。`
+        : `The run stopped before it was finished${disk ? ", with less than 1 GB free on the disk" : ""}; this is where it stood.`,
     );
   }
   return lines.join("\n");

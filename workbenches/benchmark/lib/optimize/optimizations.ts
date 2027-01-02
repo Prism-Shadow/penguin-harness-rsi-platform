@@ -28,7 +28,9 @@ import {
   stateFacts,
   writeVersion,
 } from "./agent-state.js";
+import { atomicWriteFile } from "../format/atomic-write.js";
 import { copyConversations } from "./conversations.js";
+import { DiskLow } from "./disk.js";
 import { breaksMarkers, readExamples, writeExamples, type Examples } from "./examples.js";
 import { measure, type MeasureTarget } from "./measure.js";
 import { Progress } from "./progress.js";
@@ -390,6 +392,7 @@ export class Optimizations {
         if (this.disposed) return;
         if (!run.stop.signal.aborted) {
           say(`The run stops here: ${error instanceof Error ? error.message : String(error)}`);
+          if (error instanceof DiskLow) run.record.stoppedBy = "disk";
         }
         await this.close(run, "cut_short", say);
       })
@@ -582,6 +585,7 @@ export class Optimizations {
       benchmarkDir: run.benchmarkDir,
       model: run.request.model,
       judge: run.request.judge,
+      harbor: run.harbor,
       note: run.request.note,
     };
     say(`Measuring version ${version.version} on ${which}: ${cases.length * runs} runs.`);
@@ -644,7 +648,8 @@ export class Optimizations {
   private async keep(run: Run): Promise<void> {
     if (this.disposed) throw new Error("the workbench was reloaded");
     const { record, benchmarkDir, stateDir, present, sealed } = run;
-    await fs.writeFile(
+    // Whole or not at all: this file is the way back after a crash.
+    await atomicWriteFile(
       path.join(sealed, RUN_FILE),
       JSON.stringify({ record, present: present.copy, benchmarkDir, stateDir } satisfies Kept),
     );

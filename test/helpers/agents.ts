@@ -17,6 +17,8 @@ export interface Asked {
   version: string;
   /** The tested Agent's `AGENTS.md` when the case was run. */
   agentsMd: string;
+  /** The Workspace the worker was given for it. */
+  workspace: string;
 }
 
 /** What a run of a case comes to: a score, or the worker's answer word for word. */
@@ -27,6 +29,8 @@ export type Outcome =
       items?: number[];
       /** A command the tested Agent ran on the way. */
       ran?: string;
+      /** The worker names the first run's conversation instead of the one it started. */
+      mixedUp?: boolean;
     }
   | { text: string };
 
@@ -39,6 +43,7 @@ export class Agents {
   private readonly answers = new Map<string, string>();
   private readonly listeners = new Set<(record: never) => void>();
   private count = 0;
+  private first: string | undefined;
 
   constructor(
     private readonly projectDir: () => string,
@@ -97,6 +102,7 @@ export class Agents {
       run: Number(fields.run),
       version: fields.expected_version!,
       agentsMd: await fs.readFile(agentsFile, "utf8"),
+      workspace: fields.workspace ?? "",
     };
     this.asked.push(asked);
     const traces = path.join(this.projectDir(), "agents", fields.test_agent_id!, "traces", "day");
@@ -106,12 +112,21 @@ export class Agents {
     await fs.writeFile(
       path.join(traces, `tested-${sessionId}_001.jsonl`),
       [
-        { type: "text", text: `on ${asked.caseId}` },
-        { type: "tool_call", arguments: JSON.stringify({ cmd: ran ?? "cat README.md" }) },
+        { type: "session_meta", payload: { workspace: asked.workspace } },
+        { type: "model_msg", payload: { type: "text", text: `on ${asked.caseId}` } },
+        {
+          type: "model_msg",
+          payload: {
+            type: "tool_call",
+            arguments: JSON.stringify({ cmd: ran ?? "cat README.md" }),
+          },
+        },
       ]
-        .map((payload) => `${JSON.stringify({ type: "model_msg", payload })}\n`)
+        .map((record) => `${JSON.stringify(record)}\n`)
         .join(""),
     );
+    this.first ??= sessionId;
+    const mixedUp = typeof outcome === "object" && "mixedUp" in outcome && outcome.mixedUp;
     if (typeof outcome === "object" && "text" in outcome) return outcome.text;
     const { score, items } =
       typeof outcome === "number" ? { score: outcome, items: undefined } : outcome;
@@ -123,7 +138,7 @@ export class Agents {
       `expected_version: ${fields.expected_version}`,
       `provider: ${fields.provider}`,
       `model_id: ${fields.model_id}`,
-      `session_id: tested-${sessionId}`,
+      `session_id: tested-${mixedUp ? this.first : sessionId}`,
       `score: ${score}`,
       ...(items !== undefined ? [`items: [${items.join(", ")}]`] : []),
     ].join("\n");
