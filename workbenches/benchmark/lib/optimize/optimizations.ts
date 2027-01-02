@@ -28,6 +28,7 @@ import {
   stateFacts,
   writeVersion,
 } from "./agent-state.js";
+import { copyConversations } from "./conversations.js";
 import { breaksMarkers, readExamples, writeExamples, type Examples } from "./examples.js";
 import { measure, type MeasureTarget } from "./measure.js";
 import { Progress } from "./progress.js";
@@ -77,7 +78,7 @@ interface Run {
   stateDir: string;
   /** The run's folder the optimizer never hears of. */
   sealed: string;
-  /** The optimizer's folder: the practice cases, and where it writes the examples. */
+  /** The optimizer's folder: the practice cases, its conversations on them, the examples it writes. */
   open: string;
   harbor: boolean;
   fixed: string;
@@ -276,9 +277,8 @@ export class Optimizations {
         `Practice cases, with their rubrics and right answers: ${path.join(run.open, "practice")}`,
       );
       say(`The Agent to improve: ${stateDir} (version ${start.version})`);
-      say(`Its conversations: ${path.join(agentDir, "traces")}`);
       start.practice = await this.practise(run, start, say);
-      this.sayPractice(run, start, say);
+      await this.tellPractice(run, start, say);
       say(
         `Next: write the past cases to ${path.join(run.open, "examples")} and POST /runs/${id}/examples, or go on to /round.`,
       );
@@ -411,7 +411,7 @@ export class Optimizations {
     const kept = practice.after > practice.before;
     const step: OptimizationStep = { kind, version, change, practice, kept };
     run.record.steps.push(step);
-    this.sayPractice(run, candidate, say);
+    await this.tellPractice(run, candidate, say);
     say(
       kept
         ? `On the practice cases it leads: ${points(practice.before)} before, ${points(practice.after)} with it.`
@@ -591,7 +591,14 @@ export class Optimizations {
     });
   }
 
-  private sayPractice(run: Run, version: Candidate, say: (line: string) => void): void {
+  /** What the optimizer learns of a version: its practice runs, one by one, and how they went. */
+  private async tellPractice(
+    run: Run,
+    version: Candidate,
+    say: (line: string) => void,
+  ): Promise<void> {
+    const folder = path.join(run.open, "conversations", `v${version.version}`);
+    await copyConversations(run.agentDir, version.practice!, folder);
     say(
       `Practice score of version ${version.version}: ${points(meanOf(version.practice!))} of 100.`,
     );
@@ -599,10 +606,11 @@ export class Optimizations {
       const runs = version.practice![caseId]!.map((r, i) => {
         const wrong = (r.items ?? []).flatMap((mark, at) => (mark === 0 ? [at + 1] : []));
         const which = wrong.length > 0 ? `, wrong: ${wrong.join(" ")}` : "";
-        return `run ${i + 1}: ${points(r.score)}${which}, ${r.sessionId}`;
+        return `run ${i + 1}: ${points(r.score)}${which}`;
       });
       say(`  ${caseId} | ${runs.join(" | ")}`);
     }
+    say(`The Agent's conversations in these runs: ${folder}`);
   }
 
   // --- State, records, the conversation ---------------------------------------------------------

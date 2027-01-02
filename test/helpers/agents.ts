@@ -90,6 +90,9 @@ export class Agents {
       agentsMd: await fs.readFile(agentsFile, "utf8"),
     };
     this.asked.push(asked);
+    const traces = path.join(this.projectDir(), "agents", fields.test_agent_id!, "traces", "day");
+    await fs.mkdir(traces, { recursive: true });
+    await fs.writeFile(path.join(traces, `tested-${sessionId}_001.jsonl`), `on ${asked.caseId}\n`);
     const outcome = await this.agent(asked);
     if (typeof outcome === "object" && "text" in outcome) return outcome.text;
     const { score, items } = typeof outcome === "number" ? { score: outcome } : outcome;

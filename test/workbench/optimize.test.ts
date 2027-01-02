@@ -215,6 +215,18 @@ describe("the held-back cases", () => {
     expect(b.agents.asked.filter((a) => heldBack.includes(a.caseId))).toEqual([]);
   });
 
+  it("are in none of the conversations the optimizer is given", async () => {
+    const b = await bench(20, learns);
+    const { id, text } = await b.start();
+    const { practice } = await b.last();
+    const given = path.join(b.wb.host.dataPaths().cacheDir, "runs", id, "conversations", "v3");
+    expect(text).toContain(given);
+    const read = await Promise.all(
+      (await fs.readdir(given)).map((name) => fs.readFile(path.join(given, name), "utf8")),
+    );
+    expect(read.sort()).toEqual(practice.map((caseId) => `on ${caseId}\n`).sort());
+  });
+
   it("are asked twice at most, and never named to the optimizer", async () => {
     // Each step adds a word and the score rises with it, so every version leads the one before.
     const b = await bench(

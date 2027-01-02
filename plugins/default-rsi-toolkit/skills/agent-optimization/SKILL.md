@@ -29,7 +29,7 @@ ask "$API/runs/<run>"          # what the last request said, after a lost connec
 
 ## The run
 
-1. **Start.** The answer names the practice cases with their rubrics, the Agent's State and its conversations.
+1. **Start.** The answer names the practice cases with their rubrics, the Agent's State and, for every version measured, its conversations on those cases.
 2. **Past cases first.** Where a practice case has a right answer that can be written down, write `examples/<case_id>.md`: what was asked and the right answer, word for word, as short as it can be without loss. Every such case, not a selection. Then `examples`. Skip this when the cases have no single right answer.
 3. **Your changes,** one per round. Find out from the rubrics, the wrong answers and the conversations why the Agent is wrong, change its State, then `round`. A change that does not lead is already undone when the answer comes.
 4. **Finish** when the rounds are used, the target is reached, or you have no idea that is better than what stands.
@@ -43,7 +43,7 @@ ask "$API/runs/<run>"          # what the last request said, after a lost connec
 
 ## Limits
 
-Some cases are held back. Do not look for them, for the Benchmark's folder, or for the conversations that score cases. A Benchmark run through Harbor first needs the setup in `agent-evaluation`'s `reference/harbor.md` §A; pass the adapter's commit as `"note"` when you start.
+Some cases are held back. Do not look for them, for the Benchmark's folder, or in the Agent's own `traces/`: what you may read, the answers name. A Benchmark run through Harbor first needs the setup in `agent-evaluation`'s `reference/harbor.md` §A; pass the adapter's commit as `"note"` when you start.
 
 ## The report
 
