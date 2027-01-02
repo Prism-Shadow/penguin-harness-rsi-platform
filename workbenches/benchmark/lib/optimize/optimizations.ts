@@ -306,6 +306,7 @@ export class Optimizations {
       if (text.trim() !== "") written.set(`${run.request.benchmarkId}/${caseId}`, text);
     }
     if (written.size === 0) throw badRequest(`There is no past case in ${dir}.`);
+    this.runOf(id);
     run.examplesTried = true;
     return this.work(run, async (say) => {
       await restoreState(run.best.copy, run.stateDir);
@@ -334,6 +335,8 @@ export class Optimizations {
     if (!(await stateDiffers(run.best.copy, run.stateDir))) {
       throw badRequest(`Nothing has changed in ${run.stateDir} (AGENTS.md, skills/, limits).`);
     }
+    // Asked again after the reads above: of two requests at once, one goes on.
+    this.runOf(id);
     run.rounds++;
     return this.work(run, async (say) => {
       // The past cases are this module's: whatever a change did to them, they stand as they were.

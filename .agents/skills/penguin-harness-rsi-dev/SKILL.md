@@ -37,7 +37,8 @@ Docker, and leaves `git status` clean. The seeds check fetches a commit from git
 | The Benchmark or score format | `src/format/` and [docs/format.md](../../../docs/format.md) | `node scripts/copy-format.mjs` |
 | The Benchmarks that come with it | `scripts/build-seeds.mjs`, its pinned commit and set | `node scripts/build-seeds.mjs` |
 | How a Benchmark is designed or a case is scored | `skills/benchmark-design/`, `skills/agent-evaluation/` | `pnpm test` |
-| A method | `plugins/<name>-rsi-toolkit/` | `pnpm test`, `pnpm build` |
+| The default method: what is held back, measured and kept | `workbenches/benchmark/lib/optimize/`; what the optimizing Agent is told, `plugins/default-rsi-toolkit/` | `pnpm typecheck`, `pnpm test` |
+| Another method | `plugins/<name>-rsi-toolkit/` | `pnpm test`, `pnpm build` |
 
 Never edit the copies: `workbenches/benchmark/lib/format/`, `lib/vendor/`, `ui/`, `seeds/`,
 `seeds.json.gz.b64` and every `ifaces.json` are written by scripts, and the checks above compare
