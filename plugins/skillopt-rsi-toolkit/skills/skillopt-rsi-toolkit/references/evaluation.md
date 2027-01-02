@@ -20,7 +20,15 @@ Read the selected package's manifest and Case instructions. Keep the provider/mo
 Use Penguin's native delegation and background tools. Give each worker the Benchmark, Case, repetition index, Target identity, expected State version, frozen State/archive, runtime and output path. Respect the Benchmark's concurrency limits and the user's total container limit, including sidecars. Keep job handles and artifact paths until completion.
 
 - **Harbor Cases:** follow the Case's linked run instructions and launch from its pinned task-data checkout. Pass the specified State with the adapter's `agent_state_tar`, host Project identity and model connection. Use the same executable installation for all variants. When supplied, pass the source-built `install_bundle`. Store trials under the Benchmark's `.jobs/` directory with unique job names. The official verifier supplies the score; use the documented metric and scale.
-- **Workspace Cases:** give the test Agent only the public statement in a fresh workspace and start a new `penguin run` Session with the explicit Project, Agent and model. Keep the rubric private to the evaluator. Score the resulting work using that rubric and its bound execution trace.
+- **Workspace Cases:** have the Self-Evolution Workbench make the Workspace (below), then start a new `penguin run` Session in it with the explicit Project, Agent and model. Keep the rubric private to the evaluator. Score the resulting work using that rubric and its bound execution trace.
+
+  ```bash
+  curl -sS --noproxy '*' -H "Authorization: Bearer $PENGUIN_API_TOKEN" -H "Content-Type: application/json" \
+    "$PENGUIN_API_URL/api/projects/$PENGUIN_PROJECT_ID/agents/<workbench_agent_id>/workbenches/benchmark/api/workspaces" \
+    -d '{"test_agent_id": "<test_agent_id>", "benchmark_id": "<benchmark_id>", "case_id": "<case_id>"}'
+  ```
+
+  It answers `{"workspace": "<absolute path>"}`: a new folder under `TARGET/workspaces/` with the statement alone. `<workbench_agent_id>` is the folder after `agents/` in `BENCHMARK`. Without that answer the cell is `evaluation_failed`: never make or fill a Workspace with commands of your own. The test Agent gets the public statement and nothing else.
 
 The test Agent receives its solving State and public task, not the rubric, reference answers or learning records. Credentials remain in the runner's private configuration transport. If worker and Target share the same mutable State location, finish one variant before restoring the other; separate frozen copies may run concurrently.
 

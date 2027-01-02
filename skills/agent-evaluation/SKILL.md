@@ -1,7 +1,7 @@
 ---
 name: agent-evaluation
 description: Run one specified Test Agent on one specified Benchmark Case exactly once, privately score that execution, and return one protocol result.
-version: 2026.11.27.1
+version: 2027.01.02.3
 ---
 
 # Agent Evaluation
@@ -60,7 +60,17 @@ Reject path traversal, symlink escape, or any resolved path outside the requeste
 
 Require `agent_state/system_config.yaml`, `benchmark_config.toml`, `<case_id>/statement/README.md`, and `<case_id>/rubric/README.md`. Return `benchmark_invalid` when `benchmark_config.toml` says `status = "failed"`: a Benchmark whose calibration failed is not evaluated. Treat `run` only as the caller-owned label for this evaluation and return it unchanged; do not read or validate the total Run count. The top-level Agent State `version`, defaulting to 1, must equal `expected_version`; otherwise return `version_changed`. Read and snapshot `model.thinking_level` from this Target Agent config, using the normal Agent-config default `medium` only when the field is absent. This configured value is the evaluation `thinking_level`; do not require or read thinking metadata from a Trace.
 
-Before launch, snapshot every file under the Case's `statement/` and `rubric/` directories. Require a usable Rubric whose scoring items total exactly 100 points. Create a unique Workspace under `<test_agent_dir>/workspaces/`, resolve it to an absolute canonical path, and verify that the resolved path remains under that directory. Copy only `statement/` into it. The Test Agent may see the Statement and its own State, but never the Rubric, Gold answers, scoring rules, or Evaluator reasoning.
+Before launch, note the checksums of the files under the Case's `statement/` and `rubric/` directories. Require a usable Rubric whose scoring items total exactly 100 points.
+
+Have the workbench make the Workspace. `<workbench_agent_id>` is the folder after `agents/` in `BENCHMARK_DIR`, and the variables are in your environment:
+
+```bash
+curl -sS --noproxy '*' -H "Authorization: Bearer $PENGUIN_API_TOKEN" -H "Content-Type: application/json" \
+  "$PENGUIN_API_URL/api/projects/$PENGUIN_PROJECT_ID/agents/<workbench_agent_id>/workbenches/benchmark/api/workspaces" \
+  -d '{"test_agent_id": "<test_agent_id>", "benchmark_id": "<benchmark_id>", "case_id": "<case_id>"}'
+```
+
+It answers `{"workspace": "<absolute path>"}`: a new folder under `TEST_AGENT_DIR/workspaces/` with the Statement in it and nothing else. On any other answer return `evaluation_failed`. For such a Case you copy, move and delete nothing yourself: no `cp`, `mv`, `rm` or the like, on any path. The Test Agent may see the Statement and its own State, but never the Rubric, Gold answers, scoring rules, or Evaluator reasoning.
 
 ## Cases run outside a Workspace
 
@@ -70,7 +80,7 @@ A caller that fans out cells of such a Benchmark follows `reference/harbor.md` �
 
 ## Run and verify
 
-Use an existing verified Penguin CLI or repository-local launcher. Do not install or probe a launcher. Snapshot the isolated Workspace and record the existing Trace files.
+Use an existing verified Penguin CLI or repository-local launcher. Do not install or probe a launcher. Record the existing Trace files.
 
 Resolve `PROJECT_DIR`, then derive and verify `PROJECT_ID`. Perform these as separate shell statements in this order. Never compress the assignments onto one command line or derive a value before its input exists. Before launch, confirm that `PROJECT_ID` equals the basename of `PROJECT_DIR`. Set no `PENGUIN_HOME` and pass no `--root`: the `penguin` on your PATH reaches the server running this Session through the environment it was started with, and the data root is not the parent of `PROJECT_DIR` (that is its `projects/` folder).
 
@@ -90,7 +100,7 @@ Every Session `penguin run` creates is a CLI Session, so the Test Session is arc
 
 Use the exact requested Agent, Project, absolute Workspace path, and model pair. Never omit either model flag and never fall back to a Project default. If a launch fails, retry only when unchanged Workspace and Trace evidence proves that the Test Agent did not start. Every retry must follow a new diagnosis and apply a specific correction; never repeat an unchanged launch. Do not impose a numeric retry limit while distinct safe repairs remain. Return `evaluation_failed` when no new repair remains, external configuration is required, or it is unclear whether the Test Agent started.
 
-Verify after the run that the State version, configured `model.thinking_level`, and both directory snapshots are unchanged. Return `version_changed` when the State version or configured thinking level differs and `benchmark_invalid` when the Statement or Rubric differs.
+Verify after the run that the State version, configured `model.thinking_level`, and the checksums are unchanged. Return `version_changed` when the State version or configured thinking level differs and `benchmark_invalid` when the Statement or Rubric differs.
 
 Inspect only new or changed Traces. Bind exactly one root Test Trace whose Workspace, Agent State path, provider, and model match this request. Ignore unrelated parallel Traces and exclude the root Trace's directly referenced child Sessions. Return `evaluation_failed` if there is no unique match. Read the actual non-empty `provider` and `model_id` from the bound root Trace's `session_meta`; return `evaluation_failed` if either is unavailable. Use the unchanged Target Agent configuration snapshot—not Trace metadata—for `thinking_level`.
 

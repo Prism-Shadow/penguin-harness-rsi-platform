@@ -331,3 +331,8 @@ export interface TasksResponse {
   /** What the Benchmarks folder holds now (see BenchmarksResponse.revision). */
   revision?: string;
 }
+
+/** POST …/workspaces: the folder made, absolute. */
+export interface WorkspaceResponse {
+  workspace: string;
+}

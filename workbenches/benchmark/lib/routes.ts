@@ -22,11 +22,17 @@
  *   GET    /prompt?kind=…  (or POST /prompt, the same fields as JSON)       what Start sends
  *   POST   /tasks                                       record a task the page started
  *   GET    /tasks[?benchmarkId=]                        the tasks recorded, newest first
+ *   POST   /workspaces                                  a new Workspace of an Agent with a case's
+ *                                                       Statement in it, for the Agent that runs
+ *                                                       an evaluation: `{ test_agent_id,
+ *                                                       benchmark_id, case_id }`
  *
  * Requests, answers and error codes are those of the data routes they replace
  * (`/api/projects/:projectId/benchmarks…`); a refusal answers `{ error: { code, message,
  * details? } }`.
  */
+import fs from "node:fs/promises";
+import path from "node:path";
 import type { WorkbenchRequest, WorkbenchResponse } from "@prismshadow/penguin-server/plugin";
 import type {
   BenchmarkArchiveGitOrigin,
@@ -36,6 +42,7 @@ import type {
   PromptResponse,
   TaskRecordResponse,
   TasksResponse,
+  WorkspaceResponse,
 } from "./api.js";
 import { benchmarkTooLarge } from "./archive.js";
 import { badRequest, errorResponse, notFound } from "./errors.js";
@@ -45,6 +52,7 @@ import { benchmarkFolder, buildRequest } from "./prompts.js";
 import type { SeedUpdates } from "./seed-updates.js";
 import type { BenchmarkCaseInput, BenchmarkStore } from "./store.js";
 import { parseTaskRecord, type TaskLog } from "./task-log.js";
+import { makeWorkspace } from "./test-workspace.js";
 import {
   isHttpUrl,
   objectBody,
@@ -321,6 +329,23 @@ export function benchmarkRoutes(
     return { body: { tasks: tasks.list(benchmarkId), revision } satisfies TasksResponse };
   };
 
+  /** Ids only: no path a model wrote ever decides what is copied, or where to. */
+  const createWorkspace = async (req: WorkbenchRequest): Promise<WorkbenchResponse> => {
+    const body = objectBody(jsonBody(req));
+    const agentId = requireValidId(requireString(body, "test_agent_id"));
+    const benchmarkId = requireValidId(requireString(body, "benchmark_id"));
+    const caseId = requireString(body, "case_id");
+    if (!CASE_ID_PATTERN.test(caseId)) throw badRequest("case_id is not the id of a case.");
+    // `<project>/agents/<this Agent>/app/data/benchmark` is the data folder.
+    const agentDir = path.join(deps.dataDir, "..", "..", "..", "..", agentId);
+    await fs.access(path.join(agentDir, "agent_state", "system_config.yaml")).catch(() => {
+      throw notFound(`Agent does not exist: ${agentId}`);
+    });
+    const statement = await store.caseMaterialRoot(benchmarkId, caseId, "statement");
+    const workspace = await makeWorkspace(agentDir, statement);
+    return { status: 201, body: { workspace } satisfies WorkspaceResponse };
+  };
+
   const route = async (req: WorkbenchRequest): Promise<WorkbenchResponse> => {
     const segments = req.path.split("/").filter((segment) => segment !== "");
     const method = req.method.toUpperCase();
@@ -332,6 +357,9 @@ export function benchmarkRoutes(
     if (head === "tasks" && segments.length === 1) {
       if (method === "GET") return listTasks(req);
       if (method === "POST") return recordTask(req);
+    }
+    if (head === "workspaces" && segments.length === 1 && method === "POST") {
+      return createWorkspace(req);
     }
     if (head === "benchmarks") {
       if (id === undefined) {
