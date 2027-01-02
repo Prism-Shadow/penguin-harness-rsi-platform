@@ -29,6 +29,7 @@ import { BenchmarkDetail } from "./benchmark-detail";
 import { FailureLine, errorText } from "./failure";
 import { MachinesNotice } from "./list-page";
 import { StartedNotice, TasksSection, useTasks } from "./tasks";
+import { OptimizationsSection } from "./optimizations";
 import { UseDialog } from "./use-dialog";
 
 /**
@@ -253,6 +254,9 @@ export function DetailPage({
       <StartedNotice />
       <MachinesNotice listed={listed} />
       {body}
+      {benchmark !== null && !masked && (
+        <OptimizationsSection benchmarkId={benchmark.id} revision={listed?.revision} />
+      )}
       <TasksSection title={s.tasks.title} tasks={tasks} className="mt-6" />
 
       {using && benchmark !== null && !masked && (

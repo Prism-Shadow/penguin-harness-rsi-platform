@@ -17,11 +17,12 @@ import { createWorkbench } from "./lib/workbench.js";
 export default {
   modules: {
     Workbench: {
-      create({ use }) {
+      create({ use, effect }) {
         return {
           api: {
             main: createWorkbench(use.host, {
               seedsArchive: path.join(sourceFolder(), SEEDS_ARCHIVE),
+              effect,
             }),
           },
         };

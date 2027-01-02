@@ -26,6 +26,7 @@ import type {
   CaseFilesResponse,
   CaseMaterial,
   ModelRef,
+  OptimizationsResponse,
   PromptRequest,
   PromptResponse,
   TaskRecordRequest,
@@ -173,6 +174,9 @@ export function workbenchApi(address: PageAddress) {
           ? `${base}/tasks`
           : `${base}/tasks?benchmarkId=${enc(benchmarkId)}`,
       ),
+    /** What the default loop's optimizations of a Benchmark came to, newest first. */
+    optimizations: (benchmarkId: string) =>
+      call<OptimizationsResponse>("GET", `${base}/runs?benchmarkId=${enc(benchmarkId)}`),
   };
 }
 

@@ -1,7 +1,7 @@
 ---
 name: agent-evaluation
 description: Run one specified Test Agent on one specified Benchmark Case exactly once, privately score that execution, and return one protocol result.
-version: 2026.11.27.1
+version: 2027.01.02.1
 ---
 
 # Agent Evaluation
@@ -123,10 +123,13 @@ provider: <actual_provider>
 model_id: <actual_model_id>
 thinking_level: <configured_thinking_level>
 score: <0_to_100>
+items: [1, 0, 1]   # only for a Rubric that is a list of separate questions
 cost: <number_or_null>
 duration_ms: <non_negative_integer>
 session_id: <test_session_id>
 ```
+
+`items` is for a Rubric that lists separate questions, each with its own right answer and the same points, such as a batch of messages to sort: one mark per question in the Rubric's order, `1` right, `0` wrong, so that `score` is their share of right ones. Mark the questions one by one and work the score out from the marks. Leave `items` out for every other Rubric, one that gives part points or scores aspects of a single piece of work among them.
 
 For an evaluation failure, use `null` for an identity field that was missing or conflicting:
 

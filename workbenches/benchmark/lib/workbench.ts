@@ -10,6 +10,7 @@ import type {
   WorkbenchRequest,
   WorkbenchResponse,
 } from "@prismshadow/penguin-server/plugin";
+import { Optimizations } from "./optimize/optimizations.js";
 import { benchmarkRoutes } from "./routes.js";
 import { SeedUpdates } from "./seed-updates.js";
 import { seedDataFolder } from "./seeds.js";
@@ -19,6 +20,10 @@ import { TaskLog } from "./task-log.js";
 export interface WorkbenchOptions {
   /** The seeds archive (seeds-archive.ts) the data folder is seeded from. */
   seedsArchive: string;
+  /** Registers what runs when the workbench is unloaded (the host's `effect`). */
+  effect?: (dispose: () => void) => void;
+  /** How often conversations under way are asked for their answer. */
+  pollMs?: number;
 }
 
 /** The handler of a workbench over `host`, seeding its data folder from the archive (seeds.ts). */
@@ -40,7 +45,11 @@ export function createWorkbench(host: WorkbenchHost, options: WorkbenchOptions):
         `Could not seed the Benchmarks: ${error instanceof Error ? error.message : String(error)}`,
       ),
   );
+  const optimizations = new Optimizations(host, options.pollMs);
+  options.effect?.(() => optimizations.dispose());
+  const recovered = optimizations.recover();
   const route = benchmarkRoutes({
+    optimizations,
     store: new BenchmarkStore(dataDir),
     seedUpdates: new SeedUpdates(options.seedsArchive),
     tasks: new TaskLog(host),
@@ -50,6 +59,7 @@ export function createWorkbench(host: WorkbenchHost, options: WorkbenchOptions):
   return {
     async handle(request: WorkbenchRequest): Promise<WorkbenchResponse> {
       await seeded;
+      await recovered;
       return route(request);
     },
   };

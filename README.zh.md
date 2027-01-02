@@ -8,7 +8,8 @@
 
 - **Benchmark**：列出、搜索、按 Agent 过滤装有本工作台的 Agent 的 Benchmark；手动创建、从 zip 导入、导出与删除。每个 Benchmark 的页面按 Agent 与模型展示分数走势、评估记录，以及各题的题干与评分细则。Project 的任何成员都可以创建、删除与覆盖导入。
 - **Agent 任务**：「用 AI 创建」「让 Agent 导入」「评估」「优化」「问 AI」点「开始」即直接发起 Agent 任务：它是你自己的对话，出现在侧栏，审批模式由你在表单里选（缺省全部放行）。页面以与 Web App「发送」相同的方式发起任务，并在每个 Benchmark 上列出由此发起的任务、状态与对话链接。
-- **Skill**：`benchmark-design` 设计并校准 Benchmark，或导入已发布的包；`agent-evaluation` 执行并评分一道题。两者预装在 `default_agent` 上，RSI 工具包的优化循环以它们为测量。
+- **优化**：默认循环把约一半案例留出来。负责优化的智能体在其余案例上改进被测智能体，先写入这些案例与正确答案，再作自己的改动；在留出案例上也更好才保留新版本，否则还原。告诉你的是留出案例上的前后得分，或「没有找到更好的版本」。检验至少要 10 个留出的答案：约 20 个案例，或每个案例含多个小题。
+- **Skill**：`benchmark-design` 设计并校准 Benchmark，或导入已发布的包；`agent-evaluation` 执行并评分一道题。两者预装在 `default_agent` 上，每次优化都经由后者测量。
 - **种子**：工作台首次加载时，把示例 Benchmark 与 [penguin-harness-benchmark](https://github.com/Prism-Shadow/penguin-harness-benchmark) 在固定提交上的内置 Benchmark 写入自己的数据目录，只写一次。
 - **格式**：`@penguinharness/rsi-workbench/format` 读写 `benchmark_config.toml` 与 `scoreboard.yaml`（[docs/format.md](docs/format.md)）。
 

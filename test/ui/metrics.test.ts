@@ -1,6 +1,6 @@
 /**
  * How the page reads a scoreboard: scores, the chart's axis, series by label, the cards' latest
- * score and its change, the Optimize tab's baseline and target, and the search box.
+ * score and its change, and the search box.
  *
  * - Given stored Scores, the chart reads them as they are and a malformed one as missing; its axis
  *   pads the observed range, clamps it to 0..100 and rounds it outward to friendly ticks.
@@ -9,7 +9,6 @@
  *   or the model falls into one unlabeled series, and each series' line runs through its own
  *   points at their places on the shared axis.
  * - Given a newest Score, its change is measured against the previous Score of the same label only.
- * - Given a baseline, the default target is ten points above it, capped at 100, and 80 without one.
  * - Given a search, a Benchmark matches on its titles, description, id, and its tested Agents' ids
  *   or names.
  */
@@ -17,10 +16,8 @@ import { describe, expect, it } from "vitest";
 import { makeRangeGeom, segmentPath } from "@prismshadow/penguin-ui";
 import {
   benchmarkTitle,
-  defaultTargetScore,
   evaluationLabel,
   labelSeries,
-  latestScoreOfAgent,
   latestWithDelta,
   matchesBenchmarkQuery,
   scoreScale,
@@ -94,7 +91,7 @@ describe("series by label", () => {
   });
 });
 
-describe("the newest score and the baseline", () => {
+describe("the newest score", () => {
   const label = { agentId: "report-writer", version: 1, provider: "deepseek", modelId: "m" };
   const timed = [
     { time: "2026-07-14T09:30:00Z", score: 60, ...label },
@@ -113,20 +110,8 @@ describe("the newest score and the baseline", () => {
     expect(latestWithDelta([timed[0]!, { ...timed[2]!, version: 2 }])!.delta).toBe(72.35 - 60);
   });
 
-  it("narrows the baseline to one tested Agent", () => {
-    const twoAgents = [timed[0]!, { ...timed[2]!, agentId: "support", score: 90 }];
-    expect(latestScoreOfAgent(twoAgents, "report-writer")!.score).toBe(60);
-    expect(latestScoreOfAgent(twoAgents, "reviewer")).toBeNull();
-  });
-
   it("draws a card's sparkline from the finite Scores in order", () => {
     expect(sparklineSeries(timed)).toEqual([60, 72.35]);
-  });
-
-  it("sets the default target ten above the baseline, capped at 100, and 80 without one", () => {
-    expect(defaultTargetScore(72.35)).toBe(83);
-    expect(defaultTargetScore(95)).toBe(100);
-    expect(defaultTargetScore(null)).toBe(80);
   });
 });
 

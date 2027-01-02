@@ -1,14 +1,14 @@
 /**
- * The Use dialog: the two models it picks apart, the Optimize tab's baseline, and what a toolkit
- * other than the default asks for and needs.
+ * The Use dialog: the two models it picks apart, what the default loop is started with, and what a
+ * toolkit other than the default asks for and needs.
  *
  * - Given a tested agent whose latest evaluation here ran on another model than the Project's
  *   default, the tested model presets to that model while the conversation keeps the default:
  *   Start asks the prompt for the tested model and opens the conversation on the other, with the
  *   evaluation Skill preselected, and records an evaluate task on the Benchmark.
  * - Given a last-evaluated model the Project no longer lists, the tested model is the default.
- * - Given the default loop, the baseline is the tested agent's score on the tested model, and a
- *   tested model with no score there shows the no-baseline notice.
+ * - Given the default loop, every case runs three times unless the person says otherwise, and it
+ *   starts on a Benchmark with no evaluation yet: it measures both versions itself.
  * - Given a toolkit other than the default, the tab asks for test-set repetitions (3) in place of
  *   runs per case and sends them with the toolkit as the method, its Skill preselected;
  *   repetitions out of range are refused under the field and keep Start shut.
@@ -17,7 +17,6 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MergedEvaluation } from "../../src/api";
-import { formatScore } from "../../src/ui/format";
 import { zh } from "../../src/ui/strings";
 import {
   FakeServer,
@@ -118,17 +117,13 @@ describe("the tested agent's model", () => {
 });
 
 describe("the Optimize tab", () => {
-  it("reads the default loop's baseline on the tested model", async () => {
-    await openUse(
-      [evaluation({ modelId: "m-a", score: 40 }), evaluation({ modelId: "m-b", score: 70 })],
-      "optimize",
-    );
+  it("runs the default loop three times per case unless told otherwise, with no score needed first", async () => {
+    const server = await openUse([], "optimize");
 
-    expect(shows(zh.benchmark.baselineLine(formatScore(70), 80))).toBe(true);
-    await pick(zh.benchmark.testedModel, "m-a · custom");
-    expect(shows(zh.benchmark.baselineLine(formatScore(40), 50))).toBe(true);
-    await pick(zh.benchmark.testedModel, "m-c · custom");
-    expect(shows(zh.benchmark.noBaseline)).toBe(true);
+    expect(field(zh.benchmark.runsField).value).toBe("3");
+    await type(field(zh.benchmark.runsField), "5");
+    const calls = await startedTask(server, await pressStart(server));
+    expect(calls.prompt.body).toMatchObject({ kind: "optimize", runs: 5, targetScore: 100 });
   });
 
   it("asks a toolkit for test-set repetitions and sends them with the toolkit, its Skill preselected", async () => {

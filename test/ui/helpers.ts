@@ -229,9 +229,7 @@ function promptAnswer(body: PromptRequest): PromptResponse {
       return { prompt, skills: ["agent-evaluation"], required: ["agent-evaluation"] };
     case "optimize": {
       const skills =
-        body.method === "default-rsi-toolkit"
-          ? ["agent-optimization", "agent-evaluation"]
-          : [body.skill ?? ""];
+        body.method === "default-rsi-toolkit" ? ["agent-optimization"] : [body.skill ?? ""];
       return { prompt, skills, required: skills };
     }
     case "ask":

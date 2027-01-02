@@ -12,7 +12,7 @@
  *   under the App Data Dir. A create or an import names the data folder new Benchmarks go in.
  * - When the kind is create, both the design and the evaluation Skill are preselected and
  *   required; an import preselects the design Skill and requires none; an evaluation the
- *   evaluation Skill; the default loop the optimizer and the evaluator, its runs the Benchmark's
+ *   evaluation Skill; the default loop the optimizer, its runs the Benchmark's
  *   own unless the form says; a paper's toolkit the Skill the form names; a question none.
  * - When a field is out of shape, the answer is a 400 naming it.
  */
@@ -207,18 +207,20 @@ describe("the prompt a Start sends", () => {
 
       expect(res.prompt.startsWith(`${notes}\n\n`)).toBe(true);
       expect(res.prompt).toContain("`agent-optimization`");
+      // The workbench holds cases back, so the optimizer is not told where they are.
+      expect(res.prompt).not.toContain(held);
       for (const expected of [
-        line("BENCHMARK_DIR", held),
+        line("workbench_agent_id", "default_agent"),
         line("runs", 2),
-        line("desired_score", ">=80"),
-        line("candidate_round_limit", 5),
+        line("target", 80),
+        line("rounds", 5),
         line("model_id", "deepseek-v4-pro"),
       ]) {
         expect(res.prompt).toContain(expected);
       }
       expect(withRuns.prompt).toContain(line("runs", 4));
-      expect(res.skills).toEqual(["agent-optimization", "agent-evaluation"]);
-      expect(res.required).toEqual(["agent-optimization", "agent-evaluation"]);
+      expect(res.skills).toEqual(["agent-optimization"]);
+      expect(res.required).toEqual(["agent-optimization"]);
     });
 
     it("a paper's toolkit runs through the Skill the form names, tested three times unless the form says", async () => {

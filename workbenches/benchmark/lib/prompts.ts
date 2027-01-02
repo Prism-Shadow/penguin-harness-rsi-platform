@@ -49,6 +49,11 @@ export function benchmarkFolder(benchmarksDir: string, benchmarkId: string, held
   return heldHere ? `${benchmarksDir}/${benchmarkId}` : `${APP_DATA_BENCHMARKS}/${benchmarkId}`;
 }
 
+/** The Agent whose workbench holds the Benchmarks: `…/agents/<agent>/app/data/benchmark`. */
+function workbenchAgent(benchmarksDir: string): string {
+  return benchmarksDir.split(/[\\/]/).at(-4) ?? "default_agent";
+}
+
 const REPO_HOSTS = /^(www\.)?(github|gitlab|gitee|bitbucket)\.(com|org)$/i;
 
 /**
@@ -169,7 +174,8 @@ export function buildRequest(
       };
     case "optimize": {
       if (spec.method.plugin === DEFAULT_TOOLKIT_PLUGIN) {
-        const skills = [OPTIMIZATION_SKILL, EVALUATION_SKILL];
+        // The workbench's own Agent runs the evaluations, not the one that optimizes.
+        const skills = [OPTIMIZATION_SKILL];
         return {
           kind: "optimize",
           prompt: composePrompt(
@@ -177,7 +183,7 @@ export function buildRequest(
             t.optimizeTail({
               targetAgentId: spec.targetAgentId,
               benchmarkId: spec.benchmarkId,
-              benchmarkDir: spec.benchmarkDir,
+              workbenchAgentId: workbenchAgent(benchmarksDir),
               runs: spec.runs,
               provider: spec.provider,
               modelId: spec.modelId,

@@ -331,3 +331,70 @@ export interface TasksResponse {
   /** What the Benchmarks folder holds now (see BenchmarksResponse.revision). */
   revision?: string;
 }
+
+// ---------------------------------------------------------------------------
+// The optimizations of the default loop (…/runs, PRFC-0061)
+// ---------------------------------------------------------------------------
+
+/** A version set against another on the same cases, each version run equally often. */
+export interface OptimizationResult {
+  /** Means over the answers, 0..100. */
+  before: number;
+  after: number;
+  /** How many answers they stand on. */
+  units: number;
+  /** How likely chance alone gives a lead at least this large, 0..1. */
+  luck: number;
+}
+
+/** One version the run tried. */
+export interface OptimizationStep {
+  kind: "examples" | "change";
+  version: number | string;
+  /** What changed, in the optimizer's words. */
+  change: string;
+  practice: OptimizationResult;
+  /** Set when the version was tried on the held-back cases. */
+  heldBack?: OptimizationResult;
+  /** Whether the Agent went on from it. */
+  kept: boolean;
+}
+
+/**
+ * One optimization, as `<benchmark>/optimizations.json` keeps it: the split it was made with, each
+ * version tried, and what came of it.
+ */
+export interface OptimizationRecord {
+  id: string;
+  startedAt: string;
+  endedAt?: string;
+  sessionId: string;
+  agentId: string;
+  provider: string;
+  modelId: string;
+  /** Runs per case, the same for every version. */
+  runs: number;
+  practice: string[];
+  /** Empty when there are too few cases to hold any back. */
+  heldBack: string[];
+  startVersion: number | string;
+  /** The Agent's version when the run ended. */
+  version: number | string;
+  steps: OptimizationStep[];
+  /**
+   * `better`: a version won on the held-back cases. `unchecked`: a version won on the practice
+   * cases and there were too few to check it. `none`: the Agent is as it was.
+   */
+  outcome: "running" | "better" | "unchecked" | "none";
+  ended?: "complete" | "cut_short";
+  /**
+   * The start against the version kept, on the held-back cases (`unchecked`: on the practice
+   * cases); for `none`, the closest version tried on them, if any was.
+   */
+  result?: OptimizationResult;
+}
+
+/** GET …/runs?benchmarkId=: the Benchmark's optimizations, newest first. */
+export interface OptimizationsResponse {
+  optimizations: OptimizationRecord[];
+}

@@ -30,7 +30,6 @@ const STATING_THE_DEFAULT = [
   "plugins/ape-rsi-toolkit/skills/ape-rsi-toolkit/references/evaluation.md",
   "plugins/awm-rsi-toolkit/skills/awm-rsi-toolkit/SKILL.md",
   "plugins/awm-rsi-toolkit/skills/awm-rsi-toolkit/references/evaluation.md",
-  "plugins/default-rsi-toolkit/skills/agent-optimization/SKILL.md",
   "plugins/openskill-rsi-toolkit/skills/openskill-rsi-toolkit/references/evaluation.md",
   "plugins/opro-rsi-toolkit/skills/opro-rsi-toolkit/SKILL.md",
   "plugins/opro-rsi-toolkit/skills/opro-rsi-toolkit/references/demo-task.md",
