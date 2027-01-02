@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/skillopt-rsi-toolkit",
-  "version": "0.2.19-rc.2",
+  "version": "0.2.19-rc.3",
   "description": "SkillOpt RSI Toolkit: evolve a reusable Skill through bounded edits, candidate evaluation and cross-epoch reflection, then compare frozen baseline and final States.",
   "keywords": [
     "penguin-plugin",
